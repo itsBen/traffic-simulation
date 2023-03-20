@@ -1,0 +1,146 @@
+:root {
+  --ink: #132028;
+  --ink-soft: #33434f;
+  --paper: #f4efe5;
+  --accent: #d86331;
+  --road: #2f353a;
+  --road-edge: #5a636a;
+  --lane: #c0b98d;
+  --grass-a: #9cb67b;
+  --grass-b: #85a467;
+  --light-green: #30c463;
+  --light-amber: #ffbf2f;
+  --light-red: #ea4a4a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: "Avenir Next", "Trebuchet MS", sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 12% 12%, rgba(255, 255, 255, 0.6), transparent 30%),
+    radial-gradient(circle at 80% 20%, rgba(220, 200, 160, 0.4), transparent 28%),
+    linear-gradient(180deg, #c8d9b0, #a4bc84 45%, #8fa76f 100%);
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  min-height: 100vh;
+  padding: 1rem;
+  gap: 0.85rem;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.4vw, 2.05rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem 0.8rem;
+  padding: 0.7rem;
+  border-radius: 14px;
+  background: rgba(244, 239, 229, 0.76);
+  border: 1px solid rgba(35, 52, 66, 0.18);
+  backdrop-filter: blur(5px);
+}
+
+.controls input[type="range"] {
+  width: min(300px, 52vw);
+}
+
+.controls button {
+  border: 1px solid var(--ink-soft);
+  border-radius: 8px;
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
+  background: #fff9ee;
+  color: var(--ink);
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+.controls button:hover {
+  transform: translateY(-1px);
+  background: #ffefdb;
+}
+
+.stage-wrap {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 2px solid rgba(25, 38, 46, 0.44);
+  box-shadow: 0 10px 22px rgba(18, 25, 30, 0.2);
+  background: #8ea96e;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: min(72vh, 760px);
+}
+
+.hud {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  min-width: 190px;
+  font-size: 0.9rem;
+  line-height: 1.38;
+  background: rgba(22, 33, 40, 0.72);
+  color: #f7f4ea;
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+@media (max-width: 720px) {
+  .app {
+    padding: 0.6rem;
+    gap: 0.55rem;
+  }
+
+  .controls {
+    justify-content: stretch;
+    border-radius: 10px;
+  }
+
+  .controls label,
+  .controls output {
+    width: 100%;
+    text-align: center;
+  }
+
+  .controls input[type="range"] {
+    width: 100%;
+  }
+
+  .controls button {
+    flex: 1;
+    min-width: 7.5rem;
+  }
+
+  canvas {
+    height: 66vh;
+  }
+}
