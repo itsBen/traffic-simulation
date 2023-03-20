@@ -17,13 +17,13 @@ const CONFIG = {
   },
 };
 
-const canvas = document.getElementById("simCanvas");
-const ctx = canvas.getContext("2d");
-const carCountInput = document.getElementById("carCount");
-const carCountValue = document.getElementById("carCountValue");
-const togglePauseButton = document.getElementById("togglePause");
-const resetSimButton = document.getElementById("resetSim");
-const hud = document.getElementById("hud");
+const canvas = document.getElementById('simCanvas');
+const ctx = canvas.getContext('2d');
+const carCountInput = document.getElementById('carCount');
+const carCountValue = document.getElementById('carCountValue');
+const togglePauseButton = document.getElementById('togglePause');
+const resetSimButton = document.getElementById('resetSim');
+const hud = document.getElementById('hud');
 
 const state = {
   running: true,
@@ -51,36 +51,43 @@ function resizeCanvasToDisplaySize() {
   }
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.scale(nextWidth / CONFIG.worldWidth, nextHeight / CONFIG.worldHeight);
+  ctx.scale(
+    nextWidth / CONFIG.worldWidth,
+    nextHeight / CONFIG.worldHeight,
+  );
 }
 
 function updateHud() {
-  const phase = state.trafficController ? state.trafficController.phase : "N/A";
+  const phase = state.trafficController
+    ? state.trafficController.phase
+    : 'N/A';
   hud.innerHTML = [
     `Cars: ${state.cars.length} / ${state.targetCarCount}`,
     `Signal: ${phase}`,
     `FPS: ${state.fps.toFixed(0)}`,
-    `Status: ${state.running ? "Running" : "Paused"}`,
-  ].join("<br>");
+    `Status: ${state.running ? 'Running' : 'Paused'}`,
+  ].join('<br>');
 }
 
 function initUi() {
   carCountInput.value = String(CONFIG.maxCars);
   carCountValue.textContent = String(CONFIG.maxCars);
 
-  carCountInput.addEventListener("input", () => {
+  carCountInput.addEventListener('input', () => {
     const value = Number(carCountInput.value);
     state.targetCarCount = value;
     CONFIG.maxCars = value;
     carCountValue.textContent = String(value);
   });
 
-  togglePauseButton.addEventListener("click", () => {
+  togglePauseButton.addEventListener('click', () => {
     state.running = !state.running;
-    togglePauseButton.textContent = state.running ? "Pause" : "Resume";
+    togglePauseButton.textContent = state.running
+      ? 'Pause'
+      : 'Resume';
   });
 
-  resetSimButton.addEventListener("click", () => {
+  resetSimButton.addEventListener('click', () => {
     resetSimulation();
   });
 }
@@ -93,7 +100,7 @@ function resetSimulation() {
 }
 
 function makeRoad(id, orientation, center, thickness) {
-  if (orientation === "horizontal") {
+  if (orientation === 'horizontal') {
     return {
       id,
       orientation,
@@ -122,15 +129,15 @@ function createWorld() {
   const verticalRightX = 730;
 
   const roads = [
-    makeRoad("h-top", "horizontal", horizontalTopY, thickness),
-    makeRoad("h-bottom", "horizontal", horizontalBottomY, thickness),
-    makeRoad("v-left", "vertical", verticalLeftX, thickness),
-    makeRoad("v-right", "vertical", verticalRightX, thickness),
+    makeRoad('h-top', 'horizontal', horizontalTopY, thickness),
+    makeRoad('h-bottom', 'horizontal', horizontalBottomY, thickness),
+    makeRoad('v-left', 'vertical', verticalLeftX, thickness),
+    makeRoad('v-right', 'vertical', verticalRightX, thickness),
   ];
 
   const intersections = [
     {
-      id: "north-west",
+      id: 'north-west',
       x: verticalLeftX - thickness / 2,
       y: horizontalTopY - thickness / 2,
       size: thickness,
@@ -138,7 +145,7 @@ function createWorld() {
       centerY: horizontalTopY,
     },
     {
-      id: "north-east",
+      id: 'north-east',
       x: verticalRightX - thickness / 2,
       y: horizontalTopY - thickness / 2,
       size: thickness,
@@ -146,7 +153,7 @@ function createWorld() {
       centerY: horizontalTopY,
     },
     {
-      id: "south-west",
+      id: 'south-west',
       x: verticalLeftX - thickness / 2,
       y: horizontalBottomY - thickness / 2,
       size: thickness,
@@ -154,7 +161,7 @@ function createWorld() {
       centerY: horizontalBottomY,
     },
     {
-      id: "south-east",
+      id: 'south-east',
       x: verticalRightX - thickness / 2,
       y: horizontalBottomY - thickness / 2,
       size: thickness,
@@ -165,43 +172,59 @@ function createWorld() {
 
   const lanes = [
     {
-      id: "eastbound-top",
-      axis: "x",
+      id: 'eastbound-top',
+      axis: 'x',
       direction: 1,
       y: horizontalTopY - CONFIG.laneWidth / 2,
       min: 0,
       max: CONFIG.worldWidth,
-      spawn: { x: -50, y: horizontalTopY - CONFIG.laneWidth / 2, heading: "E" },
+      spawn: {
+        x: -50,
+        y: horizontalTopY - CONFIG.laneWidth / 2,
+        heading: 'E',
+      },
       despawn: { minX: CONFIG.worldWidth + 55 },
     },
     {
-      id: "westbound-bottom",
-      axis: "x",
+      id: 'westbound-bottom',
+      axis: 'x',
       direction: -1,
       y: horizontalBottomY + CONFIG.laneWidth / 2,
       min: 0,
       max: CONFIG.worldWidth,
-      spawn: { x: CONFIG.worldWidth + 50, y: horizontalBottomY + CONFIG.laneWidth / 2, heading: "W" },
+      spawn: {
+        x: CONFIG.worldWidth + 50,
+        y: horizontalBottomY + CONFIG.laneWidth / 2,
+        heading: 'W',
+      },
       despawn: { maxX: -55 },
     },
     {
-      id: "southbound-left",
-      axis: "y",
+      id: 'southbound-left',
+      axis: 'y',
       direction: 1,
       x: verticalLeftX + CONFIG.laneWidth / 2,
       min: 0,
       max: CONFIG.worldHeight,
-      spawn: { x: verticalLeftX + CONFIG.laneWidth / 2, y: -50, heading: "S" },
+      spawn: {
+        x: verticalLeftX + CONFIG.laneWidth / 2,
+        y: -50,
+        heading: 'S',
+      },
       despawn: { minY: CONFIG.worldHeight + 55 },
     },
     {
-      id: "northbound-right",
-      axis: "y",
+      id: 'northbound-right',
+      axis: 'y',
       direction: -1,
       x: verticalRightX - CONFIG.laneWidth / 2,
       min: 0,
       max: CONFIG.worldHeight,
-      spawn: { x: verticalRightX - CONFIG.laneWidth / 2, y: CONFIG.worldHeight + 50, heading: "N" },
+      spawn: {
+        x: verticalRightX - CONFIG.laneWidth / 2,
+        y: CONFIG.worldHeight + 50,
+        heading: 'N',
+      },
       despawn: { maxY: -55 },
     },
   ];
@@ -229,21 +252,24 @@ function updateSimulation(dtSeconds) {
   }
 
   if (!state.trafficController) {
-    state.trafficController = { phase: "boot" };
+    state.trafficController = { phase: 'boot' };
   }
 
   ensureCarsCount();
 
-  if (state.trafficController && typeof state.trafficController.update === "function") {
+  if (
+    state.trafficController &&
+    typeof state.trafficController.update === 'function'
+  ) {
     state.trafficController.update(dtSeconds);
   }
 }
 
 function drawBackground() {
-  ctx.fillStyle = "#95af74";
+  ctx.fillStyle = '#95af74';
   ctx.fillRect(0, 0, CONFIG.worldWidth, CONFIG.worldHeight);
 
-  ctx.strokeStyle = "rgba(255,255,255,0.07)";
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
   ctx.lineWidth = 1;
   for (let y = 0; y <= CONFIG.worldHeight; y += 40) {
     ctx.beginPath();
@@ -254,16 +280,16 @@ function drawBackground() {
 }
 
 function drawRoad(road) {
-  ctx.fillStyle = "#2f353a";
+  ctx.fillStyle = '#2f353a';
   ctx.fillRect(road.x, road.y, road.width, road.height);
 
-  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
   ctx.lineWidth = 2;
   ctx.strokeRect(road.x, road.y, road.width, road.height);
 
-  ctx.strokeStyle = "#c0b98d";
+  ctx.strokeStyle = '#c0b98d';
   ctx.lineWidth = 2;
-  if (road.orientation === "horizontal") {
+  if (road.orientation === 'horizontal') {
     const y = road.y + road.height / 2;
     for (let x = 0; x < CONFIG.worldWidth; x += 28) {
       ctx.beginPath();
@@ -283,15 +309,25 @@ function drawRoad(road) {
 }
 
 function drawIntersection(intersection) {
-  ctx.fillStyle = "#3b4147";
-  ctx.fillRect(intersection.x, intersection.y, intersection.size, intersection.size);
+  ctx.fillStyle = '#3b4147';
+  ctx.fillRect(
+    intersection.x,
+    intersection.y,
+    intersection.size,
+    intersection.size,
+  );
 
-  ctx.strokeStyle = "rgba(255,255,255,0.2)";
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(intersection.x, intersection.y, intersection.size, intersection.size);
+  ctx.strokeRect(
+    intersection.x,
+    intersection.y,
+    intersection.size,
+    intersection.size,
+  );
 
   const pad = 10;
-  ctx.strokeStyle = "rgba(255,255,255,0.33)";
+  ctx.strokeStyle = 'rgba(255,255,255,0.33)';
   ctx.lineWidth = 1;
   ctx.strokeRect(
     intersection.x + pad,
@@ -350,7 +386,7 @@ function frame(ts) {
 function boot() {
   initUi();
   resizeCanvasToDisplaySize();
-  window.addEventListener("resize", resizeCanvasToDisplaySize);
+  window.addEventListener('resize', resizeCanvasToDisplaySize);
   requestAnimationFrame(frame);
 }
 
