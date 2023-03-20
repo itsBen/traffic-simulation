@@ -13,3 +13,4 @@ Open `index.html` in any modern browser.
 - One car type in multiple colors
 - Configurable car count
 - Browser-friendly controls and HUD
+- Add T-junctions
