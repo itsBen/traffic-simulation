@@ -19,6 +19,7 @@ let gameState = {
 function resizeCanvas() {
   CANVAS.width = window.innerWidth;
   CANVAS.height = window.innerHeight;
+  updateRoadDimensions();
 }
 
 /**
@@ -27,6 +28,7 @@ function resizeCanvas() {
 function init() {
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
+  // Road network is drawn in render()
 }
 
 /**
@@ -67,7 +69,7 @@ function update() {
  */
 function render() {
   clearCanvas();
-  // Placeholder for rendering
+  initializeRoad(CTX);
 }
 
 /**
