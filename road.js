@@ -48,7 +48,7 @@ function gridToScreen(gridX, gridY) {
  */
 function drawHorizontalStreet(ctx, gridY) {
   const y = gridY * ROAD_CONFIG.blockSize;
-  const width = ROAD_CONFIG.gridWidth * ROAD_CONFIG.blockSize;
+  const width = (ROAD_CONFIG.gridWidth + 1) * ROAD_CONFIG.blockSize;
   const height = ROAD_CONFIG.roadWidth;
 
   // Road surface
@@ -57,7 +57,7 @@ function drawHorizontalStreet(ctx, gridY) {
 
   // Center lane marking (dashed yellow line)
   ctx.strokeStyle = ROAD_CONFIG.laneMarkingColor;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = Math.max(1, ROAD_CONFIG.roadWidth * 0.04);
   ctx.setLineDash([10, 10]);
   ctx.beginPath();
   ctx.moveTo(0, y + ROAD_CONFIG.roadWidth / 2);
@@ -67,7 +67,7 @@ function drawHorizontalStreet(ctx, gridY) {
 
   // Edge markings (white lines)
   ctx.strokeStyle = ROAD_CONFIG.edgeMarkingColor;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = Math.max(1, ROAD_CONFIG.roadWidth * 0.04);
   ctx.beginPath();
   ctx.moveTo(0, y);
   ctx.lineTo(width, y);
@@ -85,7 +85,7 @@ function drawHorizontalStreet(ctx, gridY) {
  */
 function drawVerticalStreet(ctx, gridX) {
   const x = gridX * ROAD_CONFIG.blockSize;
-  const height = ROAD_CONFIG.gridHeight * ROAD_CONFIG.blockSize;
+  const height = (ROAD_CONFIG.gridHeight + 1) * ROAD_CONFIG.blockSize;
   const width = ROAD_CONFIG.roadWidth;
 
   // Road surface
@@ -94,7 +94,7 @@ function drawVerticalStreet(ctx, gridX) {
 
   // Center lane marking (dashed yellow line)
   ctx.strokeStyle = ROAD_CONFIG.laneMarkingColor;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = Math.max(1, ROAD_CONFIG.roadWidth * 0.04);
   ctx.setLineDash([10, 10]);
   ctx.beginPath();
   ctx.moveTo(x + ROAD_CONFIG.roadWidth / 2, 0);
@@ -104,7 +104,7 @@ function drawVerticalStreet(ctx, gridX) {
 
   // Edge markings (white lines)
   ctx.strokeStyle = ROAD_CONFIG.edgeMarkingColor;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = Math.max(1, ROAD_CONFIG.roadWidth * 0.04);
   ctx.beginPath();
   ctx.moveTo(x, 0);
   ctx.lineTo(x, height);
@@ -113,6 +113,22 @@ function drawVerticalStreet(ctx, gridX) {
   ctx.moveTo(x + width, 0);
   ctx.lineTo(x + width, height);
   ctx.stroke();
+}
+
+/**
+ * Draw an intersection junction
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} gridX - Grid column
+ * @param {number} gridY - Grid row
+ */
+function drawIntersection(ctx, gridX, gridY) {
+  const x = gridX * ROAD_CONFIG.blockSize;
+  const y = gridY * ROAD_CONFIG.blockSize;
+  const junctionSize = ROAD_CONFIG.roadWidth;
+
+  // Draw junction box (slightly darker than regular road)
+  ctx.fillStyle = '#333333';
+  ctx.fillRect(x, y, junctionSize, junctionSize);
 }
 
 /**
@@ -128,6 +144,13 @@ function initializeRoad(ctx) {
   // Draw all vertical streets
   for (let col = 0; col <= ROAD_CONFIG.gridWidth; col++) {
     drawVerticalStreet(ctx, col);
+  }
+
+  // Draw all intersections with crosswalks
+  for (let gx = 0; gx <= ROAD_CONFIG.gridWidth; gx++) {
+    for (let gy = 0; gy <= ROAD_CONFIG.gridHeight; gy++) {
+      drawIntersection(ctx, gx, gy);
+    }
   }
 }
 
