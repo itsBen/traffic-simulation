@@ -13,6 +13,9 @@ let gameState = {
   fpsUpdateTime: 0,
 };
 
+// Traffic light manager
+let trafficLightManager;
+
 /**
  * Resize canvas to match window dimensions
  */
@@ -29,6 +32,11 @@ function init() {
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
   // Road network is drawn in render()
+  // Initialize traffic light manager
+  trafficLightManager = new TrafficLightManager(
+    ROAD_CONFIG.gridWidth,
+    ROAD_CONFIG.gridHeight,
+  );
 }
 
 /**
@@ -61,7 +69,9 @@ function clearCanvas() {
  * Update game logic
  */
 function update() {
-  // Placeholder for game logic
+  if (!gameState.isRunning) return;
+  // Update traffic lights
+  trafficLightManager.update(gameState.deltaTime);
 }
 
 /**
