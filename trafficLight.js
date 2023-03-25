@@ -221,4 +221,125 @@ class TrafficLightManager {
       this.lights[key].redDuration = redDuration;
     }
   }
+
+  /**
+   * Draw traffic lights at all intersections
+   * @param {CanvasRenderingContext2D} ctx
+   */
+  draw(ctx) {
+    for (let gridX = 0; gridX <= this.gridWidth; gridX++) {
+      for (let gridY = 0; gridY <= this.gridHeight; gridY++) {
+        const light = this.getLight(gridX, gridY);
+        drawIntersectionTrafficLights(ctx, gridX, gridY, light);
+      }
+    }
+  }
+}
+
+/**
+ * Draw one traffic light housing and bulbs
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} x
+ * @param {number} y
+ * @param {string} activeState - 'red' | 'yellow' | 'green'
+ * @param {boolean} vertical - true for NS heads, false for EW heads
+ */
+function drawLightHead(ctx, x, y, activeState, vertical) {
+  const headWidth = Math.max(8, ROAD_CONFIG.roadWidth * 0.16);
+  const headHeight = Math.max(16, ROAD_CONFIG.roadWidth * 0.32);
+  const bulbRadius = Math.max(2.5, ROAD_CONFIG.roadWidth * 0.04);
+  const gap = Math.max(2, ROAD_CONFIG.roadWidth * 0.035);
+
+  ctx.fillStyle = '#101214';
+  ctx.fillRect(
+    x - headWidth / 2,
+    y - headHeight / 2,
+    headWidth,
+    headHeight,
+  );
+
+  const colors = {
+    red: '#D32F2F',
+    yellow: '#FBC02D',
+    green: '#2E7D32',
+    off: '#2A2A2A',
+  };
+
+  const bulbs = vertical
+    ? [
+        { name: 'red', x, y: y - (bulbRadius * 2 + gap) },
+        { name: 'yellow', x, y },
+        { name: 'green', x, y: y + (bulbRadius * 2 + gap) },
+      ]
+    : [
+        { name: 'red', x: x - (bulbRadius * 2 + gap), y },
+        { name: 'yellow', x, y },
+        { name: 'green', x: x + (bulbRadius * 2 + gap), y },
+      ];
+
+  for (const bulb of bulbs) {
+    ctx.beginPath();
+    ctx.fillStyle =
+      bulb.name === activeState ? colors[bulb.name] : colors.off;
+    ctx.arc(bulb.x, bulb.y, bulbRadius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/**
+ * Draw a short pole from curb to signal head for visual alignment.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} x1
+ * @param {number} y1
+ * @param {number} x2
+ * @param {number} y2
+ */
+function drawSignalPole(ctx, x1, y1, x2, y2) {
+  ctx.strokeStyle = '#9AA0A6';
+  ctx.lineWidth = Math.max(1, ROAD_CONFIG.roadWidth * 0.03);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+}
+
+/**
+ * Draw heads using German right-side placement for each incoming lane:
+ * S-approach (from north) at top-left, N-approach at bottom-right,
+ * E-approach at bottom-left, W-approach at top-right.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} gridX
+ * @param {number} gridY
+ * @param {TrafficLight} light
+ */
+function drawIntersectionTrafficLights(ctx, gridX, gridY, light) {
+  const baseX = gridX * ROAD_CONFIG.blockSize;
+  const baseY = gridY * ROAD_CONFIG.blockSize;
+  const inset = Math.max(6, ROAD_CONFIG.roadWidth * 0.2);
+  const offset = Math.max(7, ROAD_CONFIG.roadWidth * 0.16);
+  const w = ROAD_CONFIG.roadWidth;
+
+  // Incoming from north -> moving south (S). Right-side signal is west side.
+  const sHeadX = baseX - offset;
+  const sHeadY = baseY + inset;
+  drawSignalPole(ctx, baseX, baseY + inset, sHeadX, sHeadY);
+  drawLightHead(ctx, sHeadX, sHeadY, light.getStateForDirection('S'), true);
+
+  // Incoming from south -> moving north (N). Right-side signal is east side.
+  const nHeadX = baseX + w + offset;
+  const nHeadY = baseY + w - inset;
+  drawSignalPole(ctx, baseX + w, baseY + w - inset, nHeadX, nHeadY);
+  drawLightHead(ctx, nHeadX, nHeadY, light.getStateForDirection('N'), true);
+
+  // Incoming from west -> moving east (E). Right-side signal is south side.
+  const eHeadX = baseX + inset;
+  const eHeadY = baseY + w + offset;
+  drawSignalPole(ctx, baseX + inset, baseY + w, eHeadX, eHeadY);
+  drawLightHead(ctx, eHeadX, eHeadY, light.getStateForDirection('E'), false);
+
+  // Incoming from east -> moving west (W). Right-side signal is north side.
+  const wHeadX = baseX + w - inset;
+  const wHeadY = baseY - offset;
+  drawSignalPole(ctx, baseX + w - inset, baseY, wHeadX, wHeadY);
+  drawLightHead(ctx, wHeadX, wHeadY, light.getStateForDirection('W'), false);
 }
