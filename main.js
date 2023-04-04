@@ -2,6 +2,7 @@
 const CANVAS = document.getElementById('canvas');
 const CTX = CANVAS.getContext('2d');
 const HUD_FPS = document.getElementById('fps');
+const HUD_CAR_COUNT = document.getElementById('car-count');
 
 // Game state
 let gameState = {
@@ -15,6 +16,7 @@ let gameState = {
 
 // Traffic light manager
 let trafficLightManager;
+let simulation;
 
 /**
  * Resize canvas to match window dimensions
@@ -23,6 +25,10 @@ function resizeCanvas() {
   CANVAS.width = window.innerWidth;
   CANVAS.height = window.innerHeight;
   updateRoadDimensions();
+  if (simulation) {
+    simulation.onRoadGeometryChanged();
+    HUD_CAR_COUNT.textContent = `Cars: ${simulation.cars.length}`;
+  }
 }
 
 /**
@@ -37,6 +43,8 @@ function init() {
     ROAD_CONFIG.gridWidth,
     ROAD_CONFIG.gridHeight,
   );
+  simulation = new Simulation();
+  HUD_CAR_COUNT.textContent = `Cars: ${simulation.cars.length}`;
 }
 
 /**
@@ -72,6 +80,7 @@ function update() {
   if (!gameState.isRunning) return;
   // Update traffic lights
   trafficLightManager.update(gameState.deltaTime);
+  simulation.update(gameState.deltaTime);
 }
 
 /**
@@ -80,7 +89,7 @@ function update() {
 function render() {
   clearCanvas();
   initializeRoad(CTX);
-  drawCarSpritePreview(CTX);
+  simulation.render(CTX);
   trafficLightManager.draw(CTX);
 }
 

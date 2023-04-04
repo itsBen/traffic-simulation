@@ -15,13 +15,6 @@ function getRandomCarColor() {
   return CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)];
 }
 
-const PREVIEW_COLORS = [
-  getRandomCarColor(),
-  getRandomCarColor(),
-  getRandomCarColor(),
-  getRandomCarColor(),
-];
-
 /**
  * Draw a pixel-art car.
  * @param {CanvasRenderingContext2D} ctx
@@ -93,60 +86,4 @@ function drawCarSprite(ctx, x, y, size, color, direction) {
   drawRects(wheels, '#111111');
 
   ctx.restore();
-}
-
-/**
- * Draw static preview cars used for style validation before movement is introduced.
- * @param {CanvasRenderingContext2D} ctx
- */
-function drawCarSpritePreview(ctx) {
-  const carSize = ROAD_CONFIG.roadWidth * 0.45;
-
-  // German right-hand traffic lane centers.
-  const eastboundLaneY =
-    ROAD_CONFIG.blockSize + ROAD_CONFIG.roadWidth * 0.75;
-  const westboundLaneY =
-    ROAD_CONFIG.blockSize + ROAD_CONFIG.roadWidth * 0.25;
-  const southboundLaneX =
-    ROAD_CONFIG.blockSize + ROAD_CONFIG.roadWidth * 0.25;
-  const northboundLaneX =
-    ROAD_CONFIG.blockSize + ROAD_CONFIG.roadWidth * 0.75;
-
-  const previews = [
-    {
-      x: ROAD_CONFIG.blockSize * 0.72,
-      y: eastboundLaneY,
-      color: PREVIEW_COLORS[0],
-      direction: 'E',
-    },
-    {
-      x: ROAD_CONFIG.blockSize * 2.28,
-      y: westboundLaneY,
-      color: PREVIEW_COLORS[1],
-      direction: 'W',
-    },
-    {
-      x: southboundLaneX,
-      y: ROAD_CONFIG.blockSize * 2.22,
-      color: PREVIEW_COLORS[2],
-      direction: 'S',
-    },
-    {
-      x: northboundLaneX,
-      y: ROAD_CONFIG.blockSize * 3.12,
-      color: PREVIEW_COLORS[3],
-      direction: 'N',
-    },
-  ];
-
-  for (const car of previews) {
-    drawCarSprite(
-      ctx,
-      car.x,
-      car.y,
-      carSize,
-      car.color,
-      car.direction,
-    );
-  }
 }
