@@ -323,23 +323,47 @@ function drawIntersectionTrafficLights(ctx, gridX, gridY, light) {
   const sHeadX = baseX - offset;
   const sHeadY = baseY + inset;
   drawSignalPole(ctx, baseX, baseY + inset, sHeadX, sHeadY);
-  drawLightHead(ctx, sHeadX, sHeadY, light.getStateForDirection('S'), true);
+  drawLightHead(
+    ctx,
+    sHeadX,
+    sHeadY,
+    light.getStateForDirection('S'),
+    true,
+  );
 
   // Incoming from south -> moving north (N). Right-side signal is east side.
   const nHeadX = baseX + w + offset;
   const nHeadY = baseY + w - inset;
   drawSignalPole(ctx, baseX + w, baseY + w - inset, nHeadX, nHeadY);
-  drawLightHead(ctx, nHeadX, nHeadY, light.getStateForDirection('N'), true);
+  drawLightHead(
+    ctx,
+    nHeadX,
+    nHeadY,
+    light.getStateForDirection('N'),
+    true,
+  );
 
   // Incoming from west -> moving east (E). Right-side signal is south side.
   const eHeadX = baseX + inset;
   const eHeadY = baseY + w + offset;
   drawSignalPole(ctx, baseX + inset, baseY + w, eHeadX, eHeadY);
-  drawLightHead(ctx, eHeadX, eHeadY, light.getStateForDirection('E'), false);
+  drawLightHead(
+    ctx,
+    eHeadX,
+    eHeadY,
+    light.getStateForDirection('E'),
+    false,
+  );
 
   // Incoming from east -> moving west (W). Right-side signal is north side.
   const wHeadX = baseX + w - inset;
   const wHeadY = baseY - offset;
   drawSignalPole(ctx, baseX + w - inset, baseY, wHeadX, wHeadY);
-  drawLightHead(ctx, wHeadX, wHeadY, light.getStateForDirection('W'), false);
+  drawLightHead(
+    ctx,
+    wHeadX,
+    wHeadY,
+    light.getStateForDirection('W'),
+    false,
+  );
 }

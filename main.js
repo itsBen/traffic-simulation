@@ -80,6 +80,7 @@ function update() {
 function render() {
   clearCanvas();
   initializeRoad(CTX);
+  drawCarSpritePreview(CTX);
   trafficLightManager.draw(CTX);
 }
 
