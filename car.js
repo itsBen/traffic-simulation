@@ -61,10 +61,21 @@ function drawCarSprite(ctx, x, y, size, color, direction) {
   const windshield = [[-3, -1, 1, 2]];
   const rearWindow = [[2, -1, 1, 2]];
 
-  const headlights = [[3, -2, 1, 1], [3, 1, 1, 1]];
-  const tailLights = [[-4, -2, 1, 1], [-4, 1, 1, 1]];
+  const headlights = [
+    [3, -2, 1, 1],
+    [3, 1, 1, 1],
+  ];
+  const tailLights = [
+    [-4, -2, 1, 1],
+    [-4, 1, 1, 1],
+  ];
 
-  const wheels = [[-2, -3, 1, 1], [1, -3, 1, 1], [-2, 3, 1, 1], [1, 3, 1, 1]];
+  const wheels = [
+    [-2, -3, 1, 1],
+    [1, -3, 1, 1],
+    [-2, 3, 1, 1],
+    [1, 3, 1, 1],
+  ];
 
   function drawRects(rects, fill) {
     ctx.fillStyle = fill;
@@ -92,10 +103,14 @@ function drawCarSpritePreview(ctx) {
   const carSize = ROAD_CONFIG.roadWidth * 0.45;
 
   // German right-hand traffic lane centers.
-  const eastboundLaneY = ROAD_CONFIG.blockSize + ROAD_CONFIG.roadWidth * 0.75;
-  const westboundLaneY = ROAD_CONFIG.blockSize + ROAD_CONFIG.roadWidth * 0.25;
-  const southboundLaneX = ROAD_CONFIG.blockSize + ROAD_CONFIG.roadWidth * 0.25;
-  const northboundLaneX = ROAD_CONFIG.blockSize + ROAD_CONFIG.roadWidth * 0.75;
+  const eastboundLaneY =
+    ROAD_CONFIG.blockSize + ROAD_CONFIG.roadWidth * 0.75;
+  const westboundLaneY =
+    ROAD_CONFIG.blockSize + ROAD_CONFIG.roadWidth * 0.25;
+  const southboundLaneX =
+    ROAD_CONFIG.blockSize + ROAD_CONFIG.roadWidth * 0.25;
+  const northboundLaneX =
+    ROAD_CONFIG.blockSize + ROAD_CONFIG.roadWidth * 0.75;
 
   const previews = [
     {
@@ -125,6 +140,13 @@ function drawCarSpritePreview(ctx) {
   ];
 
   for (const car of previews) {
-    drawCarSprite(ctx, car.x, car.y, carSize, car.color, car.direction);
+    drawCarSprite(
+      ctx,
+      car.x,
+      car.y,
+      carSize,
+      car.color,
+      car.direction,
+    );
   }
 }
