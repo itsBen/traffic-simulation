@@ -1,5 +1,7 @@
 const SIMULATION_CONFIG = {
-  carCount: 24,
+  carCount: 2,
+  minSpeed: 60,
+  maxSpeed: 110,
 };
 
 class Simulation {
@@ -96,11 +98,118 @@ class Simulation {
       direction: spawn.direction,
       color: getRandomCarColor(),
       size: ROAD_CONFIG.roadWidth * 0.45,
+      speed:
+        SIMULATION_CONFIG.minSpeed +
+        Math.random() *
+          (SIMULATION_CONFIG.maxSpeed - SIMULATION_CONFIG.minSpeed),
+      lastIntersectionKey: null,
     };
   }
 
-  update() {
-    // Commit 8 will add movement.
+  update(deltaTime) {
+    const width = (ROAD_CONFIG.gridWidth + 1) * ROAD_CONFIG.blockSize;
+    const height =
+      (ROAD_CONFIG.gridHeight + 1) * ROAD_CONFIG.blockSize;
+
+    for (const car of this.cars) {
+      this.moveCarAlongDirection(car, deltaTime);
+      this.handleIntersectionTurn(car);
+
+      // As soon as a car center leaves the road-network rectangle,
+      // respawn it to avoid visible travel in canvas margins.
+      if (car.x < 0 || car.x > width || car.y < 0 || car.y > height) {
+        Object.assign(car, this.createCarFromRandomSpawn());
+      }
+    }
+  }
+
+  moveCarAlongDirection(car, deltaTime) {
+    const distance = car.speed * deltaTime;
+
+    if (car.direction === 'E') car.x += distance;
+    else if (car.direction === 'W') car.x -= distance;
+    else if (car.direction === 'S') car.y += distance;
+    else if (car.direction === 'N') car.y -= distance;
+  }
+
+  handleIntersectionTurn(car) {
+    const intersection = this.getCurrentIntersection(car);
+
+    if (!intersection) {
+      car.lastIntersectionKey = null;
+      return;
+    }
+
+    const key = `${intersection.gridX},${intersection.gridY}`;
+    if (car.lastIntersectionKey === key) {
+      return;
+    }
+
+    car.lastIntersectionKey = key;
+    const nextDirection = this.pickDirectionAtIntersection(
+      intersection.gridX,
+      intersection.gridY,
+      car.direction,
+    );
+
+    car.direction = nextDirection;
+    this.snapCarToLaneAtIntersection(
+      car,
+      intersection.gridX,
+      intersection.gridY,
+    );
+  }
+
+  getCurrentIntersection(car) {
+    const half = ROAD_CONFIG.roadWidth * 0.5;
+
+    for (let gx = 0; gx <= ROAD_CONFIG.gridWidth; gx++) {
+      for (let gy = 0; gy <= ROAD_CONFIG.gridHeight; gy++) {
+        const ix = gx * ROAD_CONFIG.blockSize;
+        const iy = gy * ROAD_CONFIG.blockSize;
+
+        if (
+          Math.abs(car.x - ix) <= half &&
+          Math.abs(car.y - iy) <= half
+        ) {
+          return { gridX: gx, gridY: gy };
+        }
+      }
+    }
+
+    return null;
+  }
+
+  pickDirectionAtIntersection(gridX, gridY, currentDirection) {
+    const exits = getValidExitsFromIntersection(gridX, gridY);
+    const opposite = this.getOppositeDirection(currentDirection);
+    const candidates = exits.filter((dir) => dir !== opposite);
+
+    // If filtering leaves no option (edge case), allow all exits.
+    const pool = candidates.length > 0 ? candidates : exits;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  snapCarToLaneAtIntersection(car, gridX, gridY) {
+    const ix = gridX * ROAD_CONFIG.blockSize;
+    const iy = gridY * ROAD_CONFIG.blockSize;
+
+    if (car.direction === 'E') {
+      car.y = iy + ROAD_CONFIG.roadWidth * 0.75;
+    } else if (car.direction === 'W') {
+      car.y = iy + ROAD_CONFIG.roadWidth * 0.25;
+    } else if (car.direction === 'S') {
+      car.x = ix + ROAD_CONFIG.roadWidth * 0.25;
+    } else if (car.direction === 'N') {
+      car.x = ix + ROAD_CONFIG.roadWidth * 0.75;
+    }
+  }
+
+  getOppositeDirection(direction) {
+    if (direction === 'N') return 'S';
+    if (direction === 'S') return 'N';
+    if (direction === 'E') return 'W';
+    return 'E';
   }
 
   render(ctx) {

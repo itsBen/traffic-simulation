@@ -1,8 +1,8 @@
 // Road network configuration
 const ROAD_CONFIG = {
   // Grid dimensions (4x4 = 9 intersections)
-  gridWidth: 4,
-  gridHeight: 4,
+  gridWidth: 2,
+  gridHeight: 2,
 
   // Road dimensions (in pixels) - will be calculated based on canvas size
   blockSize: 200,
