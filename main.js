@@ -80,7 +80,7 @@ function update() {
   if (!gameState.isRunning) return;
   // Update traffic lights
   trafficLightManager.update(gameState.deltaTime);
-  simulation.update(gameState.deltaTime);
+  simulation.update(gameState.deltaTime, trafficLightManager);
 }
 
 /**

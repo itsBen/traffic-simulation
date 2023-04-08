@@ -2,6 +2,8 @@ const SIMULATION_CONFIG = {
   carCount: 2,
   minSpeed: 60,
   maxSpeed: 110,
+  acceleration: 140,
+  braking: 220,
 };
 
 class Simulation {
@@ -98,7 +100,12 @@ class Simulation {
       direction: spawn.direction,
       color: getRandomCarColor(),
       size: ROAD_CONFIG.roadWidth * 0.45,
+      length: ROAD_CONFIG.roadWidth * 0.42,
       speed:
+        SIMULATION_CONFIG.minSpeed +
+        Math.random() *
+          (SIMULATION_CONFIG.maxSpeed - SIMULATION_CONFIG.minSpeed),
+      cruiseSpeed:
         SIMULATION_CONFIG.minSpeed +
         Math.random() *
           (SIMULATION_CONFIG.maxSpeed - SIMULATION_CONFIG.minSpeed),
@@ -106,14 +113,13 @@ class Simulation {
     };
   }
 
-  update(deltaTime) {
+  update(deltaTime, trafficLightManager) {
     const width = (ROAD_CONFIG.gridWidth + 1) * ROAD_CONFIG.blockSize;
     const height =
       (ROAD_CONFIG.gridHeight + 1) * ROAD_CONFIG.blockSize;
 
     for (const car of this.cars) {
-      this.moveCarAlongDirection(car, deltaTime);
-      this.handleIntersectionTurn(car);
+      this.updateCarMotion(car, deltaTime, trafficLightManager);
 
       // As soon as a car center leaves the road-network rectangle,
       // respawn it to avoid visible travel in canvas margins.
@@ -123,6 +129,42 @@ class Simulation {
     }
   }
 
+  updateCarMotion(car, deltaTime, trafficLightManager) {
+    const signal = this.getApproachingSignal(
+      car,
+      trafficLightManager,
+    );
+    const shouldStopForSignal =
+      signal &&
+      signal.state !== 'green' &&
+      signal.distanceToStopLine <= signal.brakeDistance;
+
+    if (shouldStopForSignal) {
+      car.speed = Math.max(
+        0,
+        car.speed - SIMULATION_CONFIG.braking * deltaTime,
+      );
+    } else {
+      car.speed = Math.min(
+        car.cruiseSpeed,
+        car.speed + SIMULATION_CONFIG.acceleration * deltaTime,
+      );
+    }
+
+    const distance = car.speed * deltaTime;
+
+    if (car.direction === 'E') car.x += distance;
+    else if (car.direction === 'W') car.x -= distance;
+    else if (car.direction === 'S') car.y += distance;
+    else if (car.direction === 'N') car.y -= distance;
+
+    if (signal && signal.state !== 'green') {
+      this.clampCarAtStopLine(car, signal);
+    }
+
+    this.handleIntersectionTurn(car);
+  }
+
   moveCarAlongDirection(car, deltaTime) {
     const distance = car.speed * deltaTime;
 
@@ -130,6 +172,103 @@ class Simulation {
     else if (car.direction === 'W') car.x -= distance;
     else if (car.direction === 'S') car.y += distance;
     else if (car.direction === 'N') car.y -= distance;
+  }
+
+  getApproachingSignal(car, trafficLightManager) {
+    if (!trafficLightManager) {
+      return null;
+    }
+
+    const block = ROAD_CONFIG.blockSize;
+    const stopOffset = car.length * 0.65;
+    const brakeDistance = ROAD_CONFIG.roadWidth * 0.85;
+
+    let gridX = null;
+    let gridY = null;
+    let stopLine = null;
+    let distanceToStopLine = null;
+
+    if (car.direction === 'E') {
+      gridX = Math.min(
+        ROAD_CONFIG.gridWidth,
+        Math.floor(car.x / block) + 1,
+      );
+      gridY = Math.min(
+        ROAD_CONFIG.gridHeight,
+        Math.floor(car.y / block),
+      );
+      stopLine = gridX * block - stopOffset;
+      distanceToStopLine = stopLine - car.x;
+    } else if (car.direction === 'W') {
+      gridX = Math.max(0, Math.floor(car.x / block));
+      gridY = Math.min(
+        ROAD_CONFIG.gridHeight,
+        Math.floor(car.y / block),
+      );
+      stopLine = gridX * block + stopOffset;
+      distanceToStopLine = car.x - stopLine;
+    } else if (car.direction === 'S') {
+      gridX = Math.min(
+        ROAD_CONFIG.gridWidth,
+        Math.floor(car.x / block),
+      );
+      gridY = Math.min(
+        ROAD_CONFIG.gridHeight,
+        Math.floor(car.y / block) + 1,
+      );
+      stopLine = gridY * block - stopOffset;
+      distanceToStopLine = stopLine - car.y;
+    } else if (car.direction === 'N') {
+      gridX = Math.min(
+        ROAD_CONFIG.gridWidth,
+        Math.floor(car.x / block),
+      );
+      gridY = Math.max(0, Math.floor(car.y / block));
+      stopLine = gridY * block + stopOffset;
+      distanceToStopLine = car.y - stopLine;
+    }
+
+    if (gridX === null || gridY === null) {
+      return null;
+    }
+
+    return {
+      gridX,
+      gridY,
+      state: trafficLightManager.getStateForDirection(
+        gridX,
+        gridY,
+        car.direction,
+      ),
+      stopLine,
+      distanceToStopLine,
+      brakeDistance,
+    };
+  }
+
+  clampCarAtStopLine(car, signal) {
+    if (signal.state === 'green') {
+      return;
+    }
+
+    if (car.direction === 'E') {
+      if (car.x > signal.stopLine) car.x = signal.stopLine;
+    } else if (car.direction === 'W') {
+      if (car.x < signal.stopLine) car.x = signal.stopLine;
+    } else if (car.direction === 'S') {
+      if (car.y > signal.stopLine) car.y = signal.stopLine;
+    } else if (car.direction === 'N') {
+      if (car.y < signal.stopLine) car.y = signal.stopLine;
+    }
+
+    if (
+      (car.direction === 'E' && car.x >= signal.stopLine) ||
+      (car.direction === 'W' && car.x <= signal.stopLine) ||
+      (car.direction === 'S' && car.y >= signal.stopLine) ||
+      (car.direction === 'N' && car.y <= signal.stopLine)
+    ) {
+      car.speed = 0;
+    }
   }
 
   handleIntersectionTurn(car) {
