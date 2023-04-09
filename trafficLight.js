@@ -242,7 +242,7 @@ class TrafficLightManager {
  * @param {number} x
  * @param {number} y
  * @param {string} activeState - 'red' | 'yellow' | 'green'
- * @param {boolean} vertical - true for NS heads, false for EW heads
+ * @param {boolean} vertical - kept for compatibility; all heads render vertical
  */
 function drawLightHead(ctx, x, y, activeState, vertical) {
   const headWidth = Math.max(8, ROAD_CONFIG.roadWidth * 0.16);
@@ -265,17 +265,11 @@ function drawLightHead(ctx, x, y, activeState, vertical) {
     off: '#2A2A2A',
   };
 
-  const bulbs = vertical
-    ? [
-        { name: 'red', x, y: y - (bulbRadius * 2 + gap) },
-        { name: 'yellow', x, y },
-        { name: 'green', x, y: y + (bulbRadius * 2 + gap) },
-      ]
-    : [
-        { name: 'red', x: x - (bulbRadius * 2 + gap), y },
-        { name: 'yellow', x, y },
-        { name: 'green', x: x + (bulbRadius * 2 + gap), y },
-      ];
+  const bulbs = [
+    { name: 'red', x, y: y - (bulbRadius * 2 + gap) },
+    { name: 'yellow', x, y },
+    { name: 'green', x, y: y + (bulbRadius * 2 + gap) },
+  ];
 
   for (const bulb of bulbs) {
     ctx.beginPath();
@@ -364,6 +358,6 @@ function drawIntersectionTrafficLights(ctx, gridX, gridY, light) {
     wHeadX,
     wHeadY,
     light.getStateForDirection('W'),
-    false,
+    true,
   );
 }
