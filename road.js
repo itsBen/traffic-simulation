@@ -200,9 +200,11 @@ function drawRoadTile(ctx, x, y) {
     ctx.fillRect(cx, cy - rw / 2, tileW / 2, rw);
   }
 
-  // Draw lane markings for vertical and horizontal roads (including through junctions).
+  // Draw lane markings: vertical on all vertical roads (including junctions),
+  // horizontal only on pure horizontal segments to avoid stray lines at T-junctions
   const hasVertical = conn.N || conn.S;
   const hasHorizontal = conn.E || conn.W;
+  const isHorizontalStraight = hasHorizontal && !hasVertical;
 
   ctx.strokeStyle = ROAD_CONFIG.laneMarkingColor;
   ctx.lineWidth = Math.max(1, ROAD_CONFIG.roadWidth * 0.04);
@@ -214,7 +216,7 @@ function drawRoadTile(ctx, x, y) {
     ctx.lineTo(cx, oy + tileH);
     ctx.stroke();
   }
-  if (hasHorizontal) {
+  if (isHorizontalStraight) {
     ctx.beginPath();
     ctx.moveTo(ox, cy);
     ctx.lineTo(ox + tileW, cy);
