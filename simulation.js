@@ -17,9 +17,9 @@ class Simulation {
   rebuildSpawnPoints() {
     this.spawnPoints = [];
 
-    const width = (ROAD_CONFIG.gridWidth + 1) * ROAD_CONFIG.blockSize;
+    const width = (ROAD_CONFIG.gridWidth + 1) * ROAD_MODEL.cellWidth;
     const height =
-      (ROAD_CONFIG.gridHeight + 1) * ROAD_CONFIG.blockSize;
+      (ROAD_CONFIG.gridHeight + 1) * ROAD_MODEL.cellHeight;
 
     // German right-hand traffic lane centers.
     const eastboundLaneOffset = ROAD_CONFIG.roadWidth * 0.75;
@@ -29,7 +29,7 @@ class Simulation {
 
     // Horizontal entries (west/east boundaries).
     for (let row = 0; row <= ROAD_CONFIG.gridHeight; row++) {
-      const roadY = row * ROAD_CONFIG.blockSize;
+      const roadY = row * ROAD_MODEL.cellHeight;
 
       // Entering from west boundary, driving east.
       this.spawnPoints.push({
@@ -48,7 +48,7 @@ class Simulation {
 
     // Vertical entries (north/south boundaries).
     for (let col = 0; col <= ROAD_CONFIG.gridWidth; col++) {
-      const roadX = col * ROAD_CONFIG.blockSize;
+      const roadX = col * ROAD_MODEL.cellWidth;
 
       // Entering from north boundary, driving south.
       this.spawnPoints.push({
@@ -85,7 +85,8 @@ class Simulation {
       ];
 
     // Keep a tiny jitter along travel axis to avoid exact overlap before movement exists.
-    const jitter = ROAD_CONFIG.blockSize * 0.18;
+    const jitter =
+      Math.min(ROAD_MODEL.cellWidth, ROAD_MODEL.cellHeight) * 0.18;
     let x = spawn.x;
     let y = spawn.y;
 
@@ -114,9 +115,9 @@ class Simulation {
   }
 
   update(deltaTime, trafficLightManager) {
-    const width = (ROAD_CONFIG.gridWidth + 1) * ROAD_CONFIG.blockSize;
+    const width = (ROAD_CONFIG.gridWidth + 1) * ROAD_MODEL.cellWidth;
     const height =
-      (ROAD_CONFIG.gridHeight + 1) * ROAD_CONFIG.blockSize;
+      (ROAD_CONFIG.gridHeight + 1) * ROAD_MODEL.cellHeight;
 
     for (const car of this.cars) {
       this.updateCarMotion(car, deltaTime, trafficLightManager);
@@ -179,7 +180,8 @@ class Simulation {
       return null;
     }
 
-    const block = ROAD_CONFIG.blockSize;
+    const blockX = ROAD_MODEL.cellWidth;
+    const blockY = ROAD_MODEL.cellHeight;
     const stopOffset = car.length * 0.65;
     const brakeDistance = ROAD_CONFIG.roadWidth * 0.85;
 
@@ -191,40 +193,40 @@ class Simulation {
     if (car.direction === 'E') {
       gridX = Math.min(
         ROAD_CONFIG.gridWidth,
-        Math.floor(car.x / block) + 1,
+        Math.floor(car.x / blockX) + 1,
       );
       gridY = Math.min(
         ROAD_CONFIG.gridHeight,
-        Math.floor(car.y / block),
+        Math.floor(car.y / blockY),
       );
-      stopLine = gridX * block - stopOffset;
+      stopLine = gridX * blockX - stopOffset;
       distanceToStopLine = stopLine - car.x;
     } else if (car.direction === 'W') {
-      gridX = Math.max(0, Math.floor(car.x / block));
+      gridX = Math.max(0, Math.floor(car.x / blockX));
       gridY = Math.min(
         ROAD_CONFIG.gridHeight,
-        Math.floor(car.y / block),
+        Math.floor(car.y / blockY),
       );
-      stopLine = gridX * block + stopOffset;
+      stopLine = gridX * blockX + stopOffset;
       distanceToStopLine = car.x - stopLine;
     } else if (car.direction === 'S') {
       gridX = Math.min(
         ROAD_CONFIG.gridWidth,
-        Math.floor(car.x / block),
+        Math.floor(car.x / blockX),
       );
       gridY = Math.min(
         ROAD_CONFIG.gridHeight,
-        Math.floor(car.y / block) + 1,
+        Math.floor(car.y / blockY) + 1,
       );
-      stopLine = gridY * block - stopOffset;
+      stopLine = gridY * blockY - stopOffset;
       distanceToStopLine = stopLine - car.y;
     } else if (car.direction === 'N') {
       gridX = Math.min(
         ROAD_CONFIG.gridWidth,
-        Math.floor(car.x / block),
+        Math.floor(car.x / blockX),
       );
-      gridY = Math.max(0, Math.floor(car.y / block));
-      stopLine = gridY * block + stopOffset;
+      gridY = Math.max(0, Math.floor(car.y / blockY));
+      stopLine = gridY * blockY + stopOffset;
       distanceToStopLine = car.y - stopLine;
     }
 
@@ -304,8 +306,10 @@ class Simulation {
 
     for (let gx = 0; gx <= ROAD_CONFIG.gridWidth; gx++) {
       for (let gy = 0; gy <= ROAD_CONFIG.gridHeight; gy++) {
-        const ix = gx * ROAD_CONFIG.blockSize;
-        const iy = gy * ROAD_CONFIG.blockSize;
+        const ix =
+          gx * ROAD_MODEL.cellWidth + ROAD_MODEL.cellWidth / 2;
+        const iy =
+          gy * ROAD_MODEL.cellHeight + ROAD_MODEL.cellHeight / 2;
 
         if (
           Math.abs(car.x - ix) <= half &&
@@ -330,17 +334,19 @@ class Simulation {
   }
 
   snapCarToLaneAtIntersection(car, gridX, gridY) {
-    const ix = gridX * ROAD_CONFIG.blockSize;
-    const iy = gridY * ROAD_CONFIG.blockSize;
+    const ix =
+      gridX * ROAD_MODEL.cellWidth + ROAD_MODEL.cellWidth / 2;
+    const iy =
+      gridY * ROAD_MODEL.cellHeight + ROAD_MODEL.cellHeight / 2;
 
     if (car.direction === 'E') {
-      car.y = iy + ROAD_CONFIG.roadWidth * 0.75;
-    } else if (car.direction === 'W') {
       car.y = iy + ROAD_CONFIG.roadWidth * 0.25;
+    } else if (car.direction === 'W') {
+      car.y = iy - ROAD_CONFIG.roadWidth * 0.25;
     } else if (car.direction === 'S') {
-      car.x = ix + ROAD_CONFIG.roadWidth * 0.25;
+      car.x = ix - ROAD_CONFIG.roadWidth * 0.25;
     } else if (car.direction === 'N') {
-      car.x = ix + ROAD_CONFIG.roadWidth * 0.75;
+      car.x = ix + ROAD_CONFIG.roadWidth * 0.25;
     }
   }
 

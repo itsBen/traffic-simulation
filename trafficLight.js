@@ -151,15 +151,12 @@ class TrafficLightManager {
    */
   constructor(gridWidth, gridHeight) {
     this.lights = {};
-    this.gridWidth = gridWidth;
-    this.gridHeight = gridHeight;
+    this.intersections = getAllIntersections();
 
-    // Initialize a traffic light for each intersection
-    for (let x = 0; x <= gridWidth; x++) {
-      for (let y = 0; y <= gridHeight; y++) {
-        const key = `${x},${y}`;
-        this.lights[key] = new TrafficLight();
-      }
+    // Initialize a traffic light only for actual junction cells.
+    for (const intersection of this.intersections) {
+      const key = `${intersection.gridX},${intersection.gridY}`;
+      this.lights[key] = new TrafficLight();
     }
   }
 
@@ -181,7 +178,7 @@ class TrafficLightManager {
    */
   getLight(gridX, gridY) {
     const key = `${gridX},${gridY}`;
-    return this.lights[key];
+    return this.lights[key] || null;
   }
 
   /**
@@ -193,6 +190,7 @@ class TrafficLightManager {
    */
   getStateForDirection(gridX, gridY, direction) {
     const light = this.getLight(gridX, gridY);
+    if (!light) return 'green';
     return light.getStateForDirection(direction);
   }
 
@@ -205,6 +203,7 @@ class TrafficLightManager {
    */
   canProceed(gridX, gridY, direction) {
     const light = this.getLight(gridX, gridY);
+    if (!light) return true;
     return light.canProceed(direction);
   }
 
@@ -227,10 +226,18 @@ class TrafficLightManager {
    * @param {CanvasRenderingContext2D} ctx
    */
   draw(ctx) {
-    for (let gridX = 0; gridX <= this.gridWidth; gridX++) {
-      for (let gridY = 0; gridY <= this.gridHeight; gridY++) {
-        const light = this.getLight(gridX, gridY);
-        drawIntersectionTrafficLights(ctx, gridX, gridY, light);
+    for (const intersection of this.intersections) {
+      const light = this.getLight(
+        intersection.gridX,
+        intersection.gridY,
+      );
+      if (light) {
+        drawIntersectionTrafficLights(
+          ctx,
+          intersection.gridX,
+          intersection.gridY,
+          light,
+        );
       }
     }
   }
@@ -242,13 +249,22 @@ class TrafficLightManager {
  * @param {number} x
  * @param {number} y
  * @param {string} activeState - 'red' | 'yellow' | 'green'
- * @param {boolean} vertical - kept for compatibility; all heads render vertical
+ * @param {string} orientation - 'vertical', 'vertical-flipped', 'horizontal', 'horizontal-flipped'
  */
-function drawLightHead(ctx, x, y, activeState, vertical) {
-  const headWidth = Math.max(8, ROAD_CONFIG.roadWidth * 0.16);
-  const headHeight = Math.max(16, ROAD_CONFIG.roadWidth * 0.32);
+function drawLightHead(ctx, x, y, activeState, orientation) {
+  const headThickness = Math.max(8, ROAD_CONFIG.roadWidth * 0.16);
+  const headLength = Math.max(16, ROAD_CONFIG.roadWidth * 0.32);
   const bulbRadius = Math.max(2.5, ROAD_CONFIG.roadWidth * 0.04);
   const gap = Math.max(2, ROAD_CONFIG.roadWidth * 0.035);
+
+  const isHorizontal =
+    orientation === 'horizontal' ||
+    orientation === 'horizontal-flipped';
+  const isFlipped =
+    orientation === 'vertical-flipped' ||
+    orientation === 'horizontal-flipped';
+  const headWidth = isHorizontal ? headLength : headThickness;
+  const headHeight = isHorizontal ? headThickness : headLength;
 
   ctx.fillStyle = '#101214';
   ctx.fillRect(
@@ -265,11 +281,21 @@ function drawLightHead(ctx, x, y, activeState, vertical) {
     off: '#2A2A2A',
   };
 
-  const bulbs = [
-    { name: 'red', x, y: y - (bulbRadius * 2 + gap) },
-    { name: 'yellow', x, y },
-    { name: 'green', x, y: y + (bulbRadius * 2 + gap) },
-  ];
+  const bulbs = isHorizontal
+    ? [
+        { name: 'red', x: x - (bulbRadius * 2 + gap), y },
+        { name: 'yellow', x, y },
+        { name: 'green', x: x + (bulbRadius * 2 + gap), y },
+      ]
+    : [
+        { name: 'red', x, y: y - (bulbRadius * 2 + gap) },
+        { name: 'yellow', x, y },
+        { name: 'green', x, y: y + (bulbRadius * 2 + gap) },
+      ];
+
+  if (isFlipped) {
+    bulbs.reverse();
+  }
 
   for (const bulb of bulbs) {
     ctx.beginPath();
@@ -281,7 +307,7 @@ function drawLightHead(ctx, x, y, activeState, vertical) {
 }
 
 /**
- * Draw a short pole from curb to signal head for visual alignment.
+ * Draw a gray pole from lane edge to signal head.
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} x1
  * @param {number} y1
@@ -289,8 +315,8 @@ function drawLightHead(ctx, x, y, activeState, vertical) {
  * @param {number} y2
  */
 function drawSignalPole(ctx, x1, y1, x2, y2) {
-  ctx.strokeStyle = '#9AA0A6';
-  ctx.lineWidth = Math.max(1, ROAD_CONFIG.roadWidth * 0.03);
+  ctx.strokeStyle = '#8A8F98';
+  ctx.lineWidth = Math.max(2, ROAD_CONFIG.roadWidth * 0.035);
   ctx.beginPath();
   ctx.moveTo(x1, y1);
   ctx.lineTo(x2, y2);
@@ -307,57 +333,83 @@ function drawSignalPole(ctx, x1, y1, x2, y2) {
  * @param {TrafficLight} light
  */
 function drawIntersectionTrafficLights(ctx, gridX, gridY, light) {
-  const baseX = gridX * ROAD_CONFIG.blockSize;
-  const baseY = gridY * ROAD_CONFIG.blockSize;
-  const inset = Math.max(6, ROAD_CONFIG.roadWidth * 0.2);
-  const offset = Math.max(7, ROAD_CONFIG.roadWidth * 0.16);
-  const w = ROAD_CONFIG.roadWidth;
+  const origin = gridToScreen(gridX, gridY);
+  const baseX = origin.x;
+  const baseY = origin.y;
+  const cellW = ROAD_MODEL.cellWidth;
+  const cellH = ROAD_MODEL.cellHeight;
+  const cx = baseX + cellW / 2;
+  const cy = baseY + cellH / 2;
+  const rw = ROAD_CONFIG.roadWidth;
+  const signalGap = Math.max(10, ROAD_CONFIG.roadWidth * 0.22);
+  const southboundLaneCenterX = cx - rw * 0.25;
+  const northboundLaneCenterX = cx + rw * 0.25;
+  const eastboundLaneCenterY = cy + rw * 0.25;
+  const westboundLaneCenterY = cy - rw * 0.25;
 
-  // Incoming from north -> moving south (S). Right-side signal is west side.
-  const sHeadX = baseX - offset;
-  const sHeadY = baseY + inset;
-  drawSignalPole(ctx, baseX, baseY + inset, sHeadX, sHeadY);
+  const headThickness = Math.max(8, ROAD_CONFIG.roadWidth * 0.16);
+  const headLength = Math.max(16, ROAD_CONFIG.roadWidth * 0.32);
+
+  const verticalHeadHalf = headLength / 2;
+  const horizontalHeadHalf = headThickness / 2;
+
+  // Incoming from north -> moving south (S): west side, level with top edge.
+  const sHeadX = cx - rw / 2 - verticalHeadHalf - signalGap;
+  const sHeadY = baseY;
+  drawSignalPole(ctx, southboundLaneCenterX, baseY, sHeadX, sHeadY);
   drawLightHead(
     ctx,
     sHeadX,
     sHeadY,
     light.getStateForDirection('S'),
-    true,
+    'vertical',
   );
 
-  // Incoming from south -> moving north (N). Right-side signal is east side.
-  const nHeadX = baseX + w + offset;
-  const nHeadY = baseY + w - inset;
-  drawSignalPole(ctx, baseX + w, baseY + w - inset, nHeadX, nHeadY);
+  // Incoming from south -> moving north (N): east side, level with bottom edge.
+  const nHeadX = cx + rw / 2 + verticalHeadHalf + signalGap;
+  const nHeadY = baseY + cellH;
+  drawSignalPole(
+    ctx,
+    northboundLaneCenterX,
+    baseY + cellH,
+    nHeadX,
+    nHeadY,
+  );
   drawLightHead(
     ctx,
     nHeadX,
     nHeadY,
     light.getStateForDirection('N'),
-    true,
+    'vertical-flipped',
   );
 
-  // Incoming from west -> moving east (E). Right-side signal is south side.
-  const eHeadX = baseX + inset;
-  const eHeadY = baseY + w + offset;
-  drawSignalPole(ctx, baseX + inset, baseY + w, eHeadX, eHeadY);
+  // Incoming from west -> moving east (E): south side, level with left edge.
+  const eHeadX = baseX;
+  const eHeadY = cy + rw / 2 + horizontalHeadHalf + signalGap;
+  drawSignalPole(ctx, baseX, eastboundLaneCenterY, eHeadX, eHeadY);
   drawLightHead(
     ctx,
     eHeadX,
     eHeadY,
     light.getStateForDirection('E'),
-    false,
+    'horizontal',
   );
 
-  // Incoming from east -> moving west (W). Right-side signal is north side.
-  const wHeadX = baseX + w - inset;
-  const wHeadY = baseY - offset;
-  drawSignalPole(ctx, baseX + w - inset, baseY, wHeadX, wHeadY);
+  // Incoming from east -> moving west (W): north side, level with right edge.
+  const wHeadX = baseX + cellW;
+  const wHeadY = cy - rw / 2 - horizontalHeadHalf - signalGap;
+  drawSignalPole(
+    ctx,
+    baseX + cellW,
+    westboundLaneCenterY,
+    wHeadX,
+    wHeadY,
+  );
   drawLightHead(
     ctx,
     wHeadX,
     wHeadY,
     light.getStateForDirection('W'),
-    true,
+    'horizontal-flipped',
   );
 }

@@ -34,7 +34,8 @@ function resizeCanvas() {
 /**
  * Initialize the game
  */
-function init() {
+async function init() {
+  await loadRoadLayout('road-layout.txt');
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
   // Road network is drawn in render()
@@ -69,7 +70,7 @@ function updateTiming() {
  * Clear the canvas
  */
 function clearCanvas() {
-  CTX.fillStyle = '#1a1a1a';
+  CTX.fillStyle = '#5d8f36';
   CTX.fillRect(0, 0, CANVAS.width, CANVAS.height);
 }
 
@@ -103,6 +104,10 @@ function gameLoop() {
   requestAnimationFrame(gameLoop);
 }
 
-// Start the game
-init();
-gameLoop();
+// Start the game after async layout load.
+async function start() {
+  await init();
+  gameLoop();
+}
+
+start();

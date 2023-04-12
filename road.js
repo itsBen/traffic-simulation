@@ -1,10 +1,10 @@
 // Road network configuration
 const ROAD_CONFIG = {
-  // Grid dimensions (4x4 = 9 intersections)
-  gridWidth: 2,
-  gridHeight: 2,
+  // Kept for compatibility with other modules.
+  gridWidth: 1,
+  gridHeight: 1,
 
-  // Road dimensions (in pixels) - will be calculated based on canvas size
+  // Dimensions are recalculated from layout + canvas.
   blockSize: 200,
   roadWidth: 100,
   laneWidth: 50,
@@ -15,189 +15,279 @@ const ROAD_CONFIG = {
   edgeMarkingColor: '#FFFFFF',
 };
 
+const ROAD_LAYOUT_DEFAULT = `###################
+#      |      |   #
+#------|------|   #
+#      |      |   #
+###################`;
+
+const ROAD_MODEL = {
+  rawLines: [],
+  cells: [],
+  cols: 0,
+  rows: 0,
+  cellWidth: 0,
+  cellHeight: 0,
+  roadCells: new Set(),
+  intersections: [],
+};
+
 /**
- * Update road dimensions to fit the canvas
+ * Read and parse the ASCII road layout file.
+ * `#` = canvas border, `-` = horizontal road tile, `|` = vertical road tile, space = grass.
+ * @param {string} filePath
+ */
+async function loadRoadLayout(filePath = 'road-layout.txt') {
+  let text = ROAD_LAYOUT_DEFAULT;
+
+  try {
+    const response = await fetch(filePath, { cache: 'no-store' });
+    if (response.ok) {
+      text = await response.text();
+    }
+  } catch {
+    // Fallback to default layout when file loading is unavailable.
+  }
+
+  parseRoadLayout(text);
+}
+
+/**
+ * Parse layout text into an internal road model.
+ * @param {string} text
+ */
+function parseRoadLayout(text) {
+  const lines = text
+    .replace(/\r/g, '')
+    .split('\n')
+    .filter((line) => line.length > 0);
+
+  if (lines.length < 3) {
+    parseRoadLayout(ROAD_LAYOUT_DEFAULT);
+    return;
+  }
+
+  const maxLen = Math.max(...lines.map((line) => line.length));
+  const normalized = lines.map((line) => line.padEnd(maxLen, ' '));
+
+  const innerRows = normalized.slice(1, normalized.length - 1);
+  const cells = innerRows.map((line) =>
+    line.slice(1, maxLen - 1).split(''),
+  );
+
+  ROAD_MODEL.rawLines = normalized;
+  ROAD_MODEL.cells = cells;
+  ROAD_MODEL.rows = cells.length;
+  ROAD_MODEL.cols = cells[0] ? cells[0].length : 0;
+  ROAD_MODEL.roadCells = new Set();
+  ROAD_MODEL.intersections = [];
+
+  for (let y = 0; y < ROAD_MODEL.rows; y++) {
+    for (let x = 0; x < ROAD_MODEL.cols; x++) {
+      if (isRoadCell(x, y)) {
+        ROAD_MODEL.roadCells.add(cellKey(x, y));
+      }
+    }
+  }
+
+  // Compatibility values used in other modules.
+  ROAD_CONFIG.gridWidth = Math.max(0, ROAD_MODEL.cols - 1);
+  ROAD_CONFIG.gridHeight = Math.max(0, ROAD_MODEL.rows - 1);
+}
+
+function cellKey(x, y) {
+  return `${x},${y}`;
+}
+
+function isRoadCell(x, y) {
+  if (
+    x < 0 ||
+    y < 0 ||
+    x >= ROAD_MODEL.cols ||
+    y >= ROAD_MODEL.rows
+  ) {
+    return false;
+  }
+  const c = ROAD_MODEL.cells[y][x];
+  return c === '-' || c === '|';
+}
+
+function getCellConnections(x, y) {
+  if (!isRoadCell(x, y)) {
+    return { N: false, S: false, E: false, W: false };
+  }
+
+  return {
+    N: isRoadCell(x, y - 1),
+    S: isRoadCell(x, y + 1),
+    E: isRoadCell(x + 1, y),
+    W: isRoadCell(x - 1, y),
+  };
+}
+
+function isJunctionCell(x, y) {
+  const c = getCellConnections(x, y);
+  const count =
+    (c.N ? 1 : 0) + (c.S ? 1 : 0) + (c.E ? 1 : 0) + (c.W ? 1 : 0);
+  const hasVertical = c.N || c.S;
+  const hasHorizontal = c.E || c.W;
+  return count >= 3 || (hasVertical && hasHorizontal);
+}
+
+/**
+ * Update road dimensions to fit current canvas + layout.
  */
 function updateRoadDimensions() {
-  const availableWidth = CANVAS.width / (ROAD_CONFIG.gridWidth + 1);
-  const availableHeight =
-    CANVAS.height / (ROAD_CONFIG.gridHeight + 1);
+  const cols = Math.max(1, ROAD_MODEL.cols);
+  const rows = Math.max(1, ROAD_MODEL.rows);
 
-  // Use the smaller dimension to maintain aspect ratio
+  ROAD_MODEL.cellWidth = CANVAS.width / cols;
+  ROAD_MODEL.cellHeight = CANVAS.height / rows;
+
+  const availableWidth = ROAD_MODEL.cellWidth;
+  const availableHeight = ROAD_MODEL.cellHeight;
+
   ROAD_CONFIG.blockSize = Math.min(availableWidth, availableHeight);
-  ROAD_CONFIG.roadWidth = ROAD_CONFIG.blockSize * 0.5; // 50% of block size
-  ROAD_CONFIG.laneWidth = ROAD_CONFIG.roadWidth * 0.5; // Half of road width
+  ROAD_CONFIG.roadWidth = ROAD_CONFIG.blockSize * 0.55;
+  ROAD_CONFIG.laneWidth = ROAD_CONFIG.roadWidth * 0.5;
+
+  ROAD_MODEL.intersections = getAllIntersections();
 }
 
 /**
- * Compute screen position of a grid intersection
- * @param {number} gridX - Grid column (0 to gridWidth)
- * @param {number} gridY - Grid row (0 to gridHeight)
- * @returns {Object} {x, y} in screen coordinates
+ * Compute screen position of a grid cell origin.
+ * @param {number} gridX
+ * @param {number} gridY
+ * @returns {{x:number, y:number}}
  */
 function gridToScreen(gridX, gridY) {
-  const x = gridX * ROAD_CONFIG.blockSize;
-  const y = gridY * ROAD_CONFIG.blockSize;
-  return { x, y };
+  return {
+    x: gridX * ROAD_MODEL.cellWidth,
+    y: gridY * ROAD_MODEL.cellHeight,
+  };
 }
 
-/**
- * Draw a horizontal street (runs east-west)
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} gridY - The row index
- */
-function drawHorizontalStreet(ctx, gridY) {
-  const y = gridY * ROAD_CONFIG.blockSize;
-  const width = (ROAD_CONFIG.gridWidth + 1) * ROAD_CONFIG.blockSize;
-  const height = ROAD_CONFIG.roadWidth;
+function drawRoadTile(ctx, x, y) {
+  const { x: ox, y: oy } = gridToScreen(x, y);
+  const tileW = ROAD_MODEL.cellWidth;
+  const tileH = ROAD_MODEL.cellHeight;
+  const cx = ox + tileW / 2;
+  const cy = oy + tileH / 2;
+  const rw = ROAD_CONFIG.roadWidth;
+  const conn = getCellConnections(x, y);
 
-  // Road surface
+  // Check if at grid edge (extend to canvas boundary)
+  const atNorthEdge = y === 0;
+  const atSouthEdge = y === ROAD_MODEL.rows - 1;
+  const atWestEdge = x === 0;
+  const atEastEdge = x === ROAD_MODEL.cols - 1;
+
+  // Center pad ensures clean joins for turns/junctions.
   ctx.fillStyle = ROAD_CONFIG.roadColor;
-  ctx.fillRect(0, y, width, height);
+  ctx.fillRect(cx - rw / 2, cy - rw / 2, rw, rw);
 
-  // Center lane marking (dashed yellow line)
+  // Draw connectors to adjacent cells, or to canvas edge if at boundary
+  if (conn.N || atNorthEdge) {
+    ctx.fillRect(cx - rw / 2, oy, rw, tileH / 2);
+  }
+  if (conn.S || atSouthEdge) {
+    ctx.fillRect(cx - rw / 2, cy, rw, tileH / 2);
+  }
+  if (conn.W || atWestEdge) {
+    ctx.fillRect(ox, cy - rw / 2, tileW / 2, rw);
+  }
+  if (conn.E || atEastEdge) {
+    ctx.fillRect(cx, cy - rw / 2, tileW / 2, rw);
+  }
+
+  // Draw lane markings for vertical and horizontal roads (including through junctions).
+  const hasVertical = conn.N || conn.S;
+  const hasHorizontal = conn.E || conn.W;
+
   ctx.strokeStyle = ROAD_CONFIG.laneMarkingColor;
   ctx.lineWidth = Math.max(1, ROAD_CONFIG.roadWidth * 0.04);
-  ctx.setLineDash([10, 10]);
-  ctx.beginPath();
-  ctx.moveTo(0, y + ROAD_CONFIG.roadWidth / 2);
-  ctx.lineTo(width, y + ROAD_CONFIG.roadWidth / 2);
-  ctx.stroke();
+  ctx.setLineDash([8, 8]);
+
+  if (hasVertical) {
+    ctx.beginPath();
+    ctx.moveTo(cx, oy);
+    ctx.lineTo(cx, oy + tileH);
+    ctx.stroke();
+  }
+  if (hasHorizontal) {
+    ctx.beginPath();
+    ctx.moveTo(ox, cy);
+    ctx.lineTo(ox + tileW, cy);
+    ctx.stroke();
+  }
+
   ctx.setLineDash([]);
 
-  // Edge markings (white lines)
-  ctx.strokeStyle = ROAD_CONFIG.edgeMarkingColor;
-  ctx.lineWidth = Math.max(1, ROAD_CONFIG.roadWidth * 0.04);
-  ctx.beginPath();
-  ctx.moveTo(0, y);
-  ctx.lineTo(width, y);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(0, y + height);
-  ctx.lineTo(width, y + height);
-  ctx.stroke();
+  // Mark junctions with a darker color overlay
+  if (isJunctionCell(x, y)) {
+    ctx.fillStyle = '#2a2a2a';
+    ctx.fillRect(cx - rw / 2, cy - rw / 2, rw, rw);
+  }
 }
 
 /**
- * Draw a vertical street (runs north-south)
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} gridX - The column index
- */
-function drawVerticalStreet(ctx, gridX) {
-  const x = gridX * ROAD_CONFIG.blockSize;
-  const height = (ROAD_CONFIG.gridHeight + 1) * ROAD_CONFIG.blockSize;
-  const width = ROAD_CONFIG.roadWidth;
-
-  // Road surface
-  ctx.fillStyle = ROAD_CONFIG.roadColor;
-  ctx.fillRect(x, 0, width, height);
-
-  // Center lane marking (dashed yellow line)
-  ctx.strokeStyle = ROAD_CONFIG.laneMarkingColor;
-  ctx.lineWidth = Math.max(1, ROAD_CONFIG.roadWidth * 0.04);
-  ctx.setLineDash([10, 10]);
-  ctx.beginPath();
-  ctx.moveTo(x + ROAD_CONFIG.roadWidth / 2, 0);
-  ctx.lineTo(x + ROAD_CONFIG.roadWidth / 2, height);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Edge markings (white lines)
-  ctx.strokeStyle = ROAD_CONFIG.edgeMarkingColor;
-  ctx.lineWidth = Math.max(1, ROAD_CONFIG.roadWidth * 0.04);
-  ctx.beginPath();
-  ctx.moveTo(x, 0);
-  ctx.lineTo(x, height);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(x + width, 0);
-  ctx.lineTo(x + width, height);
-  ctx.stroke();
-}
-
-/**
- * Draw an intersection junction
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} gridX - Grid column
- * @param {number} gridY - Grid row
- */
-function drawIntersection(ctx, gridX, gridY) {
-  const x = gridX * ROAD_CONFIG.blockSize;
-  const y = gridY * ROAD_CONFIG.blockSize;
-  const junctionSize = ROAD_CONFIG.roadWidth;
-
-  // Draw junction box (slightly darker than regular road)
-  ctx.fillStyle = '#333333';
-  ctx.fillRect(x, y, junctionSize, junctionSize);
-}
-
-/**
- * Initialize and draw the entire road network
+ * Initialize and draw the entire road network from the ASCII layout.
  * @param {CanvasRenderingContext2D} ctx
  */
 function initializeRoad(ctx) {
-  // Draw all horizontal streets
-  for (let row = 0; row <= ROAD_CONFIG.gridHeight; row++) {
-    drawHorizontalStreet(ctx, row);
-  }
-
-  // Draw all vertical streets
-  for (let col = 0; col <= ROAD_CONFIG.gridWidth; col++) {
-    drawVerticalStreet(ctx, col);
-  }
-
-  // Draw all intersections with crosswalks
-  for (let gx = 0; gx <= ROAD_CONFIG.gridWidth; gx++) {
-    for (let gy = 0; gy <= ROAD_CONFIG.gridHeight; gy++) {
-      drawIntersection(ctx, gx, gy);
+  for (let y = 0; y < ROAD_MODEL.rows; y++) {
+    for (let x = 0; x < ROAD_MODEL.cols; x++) {
+      if (isRoadCell(x, y)) {
+        drawRoadTile(ctx, x, y);
+      }
     }
   }
 }
 
 /**
- * Check if a position is at an intersection
- * @param {number} x - Screen x coordinate
- * @param {number} y - Screen y coordinate
- * @returns {Object|null} {gridX, gridY} if at intersection, null otherwise
+ * Check if a position is near a junction cell center.
+ * @param {number} x
+ * @param {number} y
+ * @returns {{gridX:number,gridY:number}|null}
  */
 function getIntersectionAt(x, y) {
-  // Snap to nearest grid intersection if within tolerance
-  const tolerance = ROAD_CONFIG.roadWidth / 2;
-  for (let gx = 0; gx <= ROAD_CONFIG.gridWidth; gx++) {
-    for (let gy = 0; gy <= ROAD_CONFIG.gridHeight; gy++) {
-      const { x: ix, y: iy } = gridToScreen(gx, gy);
-      if (
-        Math.abs(x - ix) < tolerance &&
-        Math.abs(y - iy) < tolerance
-      ) {
-        return { gridX: gx, gridY: gy };
-      }
+  const tolerance = ROAD_CONFIG.roadWidth * 0.5;
+  for (const intersection of ROAD_MODEL.intersections) {
+    const centerX =
+      intersection.gridX * ROAD_MODEL.cellWidth +
+      ROAD_MODEL.cellWidth / 2;
+    const centerY =
+      intersection.gridY * ROAD_MODEL.cellHeight +
+      ROAD_MODEL.cellHeight / 2;
+
+    if (
+      Math.abs(x - centerX) <= tolerance &&
+      Math.abs(y - centerY) <= tolerance
+    ) {
+      return { gridX: intersection.gridX, gridY: intersection.gridY };
     }
   }
   return null;
 }
 
 /**
- * Get all intersections in the grid
- * @returns {Array} Array of {gridX, gridY} objects
+ * Get all junction cells (cross or T-junction).
+ * @returns {Array<{gridX:number,gridY:number}>}
  */
 function getAllIntersections() {
   const intersections = [];
-  for (let gx = 0; gx <= ROAD_CONFIG.gridWidth; gx++) {
-    for (let gy = 0; gy <= ROAD_CONFIG.gridHeight; gy++) {
-      intersections.push({ gridX: gx, gridY: gy });
+  for (let y = 0; y < ROAD_MODEL.rows; y++) {
+    for (let x = 0; x < ROAD_MODEL.cols; x++) {
+      if (isJunctionCell(x, y)) {
+        intersections.push({ gridX: x, gridY: y });
+      }
     }
   }
   return intersections;
 }
 
 /**
- * Get the center screen position of a street segment
- * @param {number} fromGridX - Start intersection column
- * @param {number} fromGridY - Start intersection row
- * @param {number} toGridX - End intersection column
- * @param {number} toGridY - End intersection row
- * @returns {Object} {x, y, direction} - center of street and direction (N, S, E, W)
+ * Get the center screen position of a street segment.
  */
 function getStreetSegmentCenter(
   fromGridX,
@@ -207,8 +297,8 @@ function getStreetSegmentCenter(
 ) {
   const from = gridToScreen(fromGridX, fromGridY);
   const to = gridToScreen(toGridX, toGridY);
-  const midX = (from.x + to.x) / 2;
-  const midY = (from.y + to.y) / 2;
+  const midX = (from.x + to.x) / 2 + ROAD_MODEL.cellWidth / 2;
+  const midY = (from.y + to.y) / 2 + ROAD_MODEL.cellHeight / 2;
 
   let direction = null;
   if (toGridY < fromGridY) direction = 'N';
@@ -220,13 +310,22 @@ function getStreetSegmentCenter(
 }
 
 /**
- * Get valid exit directions from an intersection
- * @param {number} gridX - Intersection column
- * @param {number} gridY - Intersection row
- * @returns {Array} Array of directions (N, S, E, W) that have valid streets
+ * Get valid exits from a cell by adjacency in the road model.
+ * Falls back to bounds-based exits for compatibility when cell is not road.
  */
 function getValidExitsFromIntersection(gridX, gridY) {
+  const conn = getCellConnections(gridX, gridY);
   const exits = [];
+  if (conn.N) exits.push('N');
+  if (conn.S) exits.push('S');
+  if (conn.E) exits.push('E');
+  if (conn.W) exits.push('W');
+
+  if (exits.length > 0) {
+    return exits;
+  }
+
+  // Compatibility fallback
   if (gridY > 0) exits.push('N');
   if (gridY < ROAD_CONFIG.gridHeight) exits.push('S');
   if (gridX < ROAD_CONFIG.gridWidth) exits.push('E');
@@ -235,13 +334,14 @@ function getValidExitsFromIntersection(gridX, gridY) {
 }
 
 /**
- * Get the next intersection when traveling in a direction
- * @param {number} gridX - Current intersection column
- * @param {number} gridY - Current intersection row
- * @param {string} direction - Direction (N, S, E, W)
- * @returns {Object|null} {gridX, gridY} of next intersection, or null if out of bounds
+ * Move one grid step in a direction if road adjacency allows.
  */
 function getNextIntersection(gridX, gridY, direction) {
+  const conn = getCellConnections(gridX, gridY);
+  if (!conn[direction]) {
+    return null;
+  }
+
   let nextX = gridX;
   let nextY = gridY;
 
@@ -252,11 +352,12 @@ function getNextIntersection(gridX, gridY, direction) {
 
   if (
     nextX < 0 ||
-    nextX > ROAD_CONFIG.gridWidth ||
+    nextX >= ROAD_MODEL.cols ||
     nextY < 0 ||
-    nextY > ROAD_CONFIG.gridHeight
+    nextY >= ROAD_MODEL.rows
   ) {
     return null;
   }
+
   return { gridX: nextX, gridY: nextY };
 }
