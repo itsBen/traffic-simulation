@@ -324,6 +324,78 @@ function drawSignalPole(ctx, x1, y1, x2, y2) {
 }
 
 /**
+ * Draw stop lines (white dashes) where cars should stop at each approach.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} baseX - Junction origin X
+ * @param {number} baseY - Junction origin Y
+ * @param {number} cellW - Cell width
+ * @param {number} cellH - Cell height
+ * @param {number} rw - Road width
+ */
+function drawJunctionStopLines(
+  ctx,
+  gridX,
+  gridY,
+  baseX,
+  baseY,
+  cellW,
+  cellH,
+  rw,
+) {
+  const cx = baseX + cellW / 2;
+  const cy = baseY + cellH / 2;
+  const laneW = ROAD_CONFIG.laneWidth;
+  const lineThickness = Math.max(3, ROAD_CONFIG.roadWidth * 0.06);
+  const conn = getCellConnections(gridX, gridY);
+
+  ctx.fillStyle = '#FFFFFF';
+
+  // Stop line for S approach (traffic coming from north, moving south)
+  if (conn.N) {
+    const southLaneX = cx - rw * 0.25;
+    ctx.fillRect(
+      southLaneX - laneW / 2,
+      cy - rw / 2 - lineThickness,
+      laneW,
+      lineThickness,
+    );
+  }
+
+  // Stop line for N approach (traffic coming from south, moving north)
+  if (conn.S) {
+    const northLaneX = cx + rw * 0.25;
+    ctx.fillRect(
+      northLaneX - laneW / 2,
+      cy + rw / 2,
+      laneW,
+      lineThickness,
+    );
+  }
+
+  // Stop line for E approach (traffic coming from west, moving east)
+  if (conn.W) {
+    const eastLaneY = cy + rw * 0.25;
+    ctx.fillRect(
+      cx - rw / 2 - lineThickness,
+      eastLaneY - laneW / 2,
+      lineThickness,
+      laneW,
+    );
+  }
+
+  // Stop line for W approach (traffic coming from east, moving west)
+  if (conn.E) {
+    const westLaneY = cy - rw * 0.25;
+    ctx.fillRect(
+      cx + rw / 2 - lineThickness,
+      westLaneY - laneW / 2,
+      lineThickness,
+      laneW,
+    );
+  }
+}
+
+/**
  * Draw heads using German right-side placement for each incoming lane:
  * S-approach (from north) at top-left, N-approach at bottom-right,
  * E-approach at bottom-left, W-approach at top-right.
@@ -341,6 +413,18 @@ function drawIntersectionTrafficLights(ctx, gridX, gridY, light) {
   const cx = baseX + cellW / 2;
   const cy = baseY + cellH / 2;
   const rw = ROAD_CONFIG.roadWidth;
+
+  // Draw stop lines first (behind traffic lights)
+  drawJunctionStopLines(
+    ctx,
+    gridX,
+    gridY,
+    baseX,
+    baseY,
+    cellW,
+    cellH,
+    rw,
+  );
   const signalGap = Math.max(10, ROAD_CONFIG.roadWidth * 0.22);
   const southboundLaneCenterX = cx - rw * 0.25;
   const northboundLaneCenterX = cx + rw * 0.25;
