@@ -281,21 +281,37 @@ function drawLightHead(ctx, x, y, activeState, orientation) {
     off: '#2A2A2A',
   };
 
+  const bulbOrder = isFlipped
+    ? ['green', 'yellow', 'red']
+    : ['red', 'yellow', 'green'];
+
   const bulbs = isHorizontal
     ? [
-        { name: 'red', x: x - (bulbRadius * 2 + gap), y },
-        { name: 'yellow', x, y },
-        { name: 'green', x: x + (bulbRadius * 2 + gap), y },
+        {
+          name: bulbOrder[0],
+          x: x - (bulbRadius * 2 + gap),
+          y,
+        },
+        { name: bulbOrder[1], x, y },
+        {
+          name: bulbOrder[2],
+          x: x + (bulbRadius * 2 + gap),
+          y,
+        },
       ]
     : [
-        { name: 'red', x, y: y - (bulbRadius * 2 + gap) },
-        { name: 'yellow', x, y },
-        { name: 'green', x, y: y + (bulbRadius * 2 + gap) },
+        {
+          name: bulbOrder[0],
+          x,
+          y: y - (bulbRadius * 2 + gap),
+        },
+        { name: bulbOrder[1], x, y },
+        {
+          name: bulbOrder[2],
+          x,
+          y: y + (bulbRadius * 2 + gap),
+        },
       ];
-
-  if (isFlipped) {
-    bulbs.reverse();
-  }
 
   for (const bulb of bulbs) {
     ctx.beginPath();
@@ -306,22 +322,22 @@ function drawLightHead(ctx, x, y, activeState, orientation) {
   }
 }
 
-/**
- * Draw a gray pole from lane edge to signal head.
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} x1
- * @param {number} y1
- * @param {number} x2
- * @param {number} y2
- */
-function drawSignalPole(ctx, x1, y1, x2, y2) {
-  ctx.strokeStyle = '#8A8F98';
-  ctx.lineWidth = Math.max(2, ROAD_CONFIG.roadWidth * 0.035);
-  ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x2, y2);
-  ctx.stroke();
-}
+// /**
+//  * Draw a gray pole from lane edge to signal head.
+//  * @param {CanvasRenderingContext2D} ctx
+//  * @param {number} x1
+//  * @param {number} y1
+//  * @param {number} x2
+//  * @param {number} y2
+//  */
+// function drawSignalPole(ctx, x1, y1, x2, y2) {
+//   ctx.strokeStyle = '#8A8F98';
+//   ctx.lineWidth = Math.max(2, ROAD_CONFIG.roadWidth * 0.035);
+//   ctx.beginPath();
+//   ctx.moveTo(x1, y1);
+//   ctx.lineTo(x2, y2);
+//   ctx.stroke();
+// }
 
 /**
  * Draw stop lines (white dashes) where cars should stop at each approach.
@@ -425,6 +441,7 @@ function drawIntersectionTrafficLights(ctx, gridX, gridY, light) {
     cellH,
     rw,
   );
+  const conn = getCellConnections(gridX, gridY);
   const signalGap = Math.max(10, ROAD_CONFIG.roadWidth * 0.22);
   const southboundLaneCenterX = cx - rw * 0.25;
   const northboundLaneCenterX = cx + rw * 0.25;
@@ -434,66 +451,85 @@ function drawIntersectionTrafficLights(ctx, gridX, gridY, light) {
   const headThickness = Math.max(8, ROAD_CONFIG.roadWidth * 0.16);
   const headLength = Math.max(16, ROAD_CONFIG.roadWidth * 0.32);
 
-  const verticalHeadHalf = headLength / 2;
-  const horizontalHeadHalf = headThickness / 2;
+  const sideOffset = signalGap + headThickness / 2;
+  const backOffset = headLength / 2;
 
-  // Incoming from north -> moving south (S): west side, level with top edge.
-  const sHeadX = cx - rw / 2 - verticalHeadHalf - signalGap;
-  const sHeadY = baseY;
-  drawSignalPole(ctx, southboundLaneCenterX, baseY, sHeadX, sHeadY);
-  drawLightHead(
-    ctx,
-    sHeadX,
-    sHeadY,
-    light.getStateForDirection('S'),
-    'vertical',
-  );
+  function drawApproachSignal(
+    direction,
+    anchorX,
+    anchorY,
+    rightX,
+    rightY,
+    backX,
+    backY,
+    orientation,
+  ) {
+    const headX = anchorX + rightX * sideOffset + backX * backOffset;
+    const headY = anchorY + rightY * sideOffset + backY * backOffset;
 
-  // Incoming from south -> moving north (N): east side, level with bottom edge.
-  const nHeadX = cx + rw / 2 + verticalHeadHalf + signalGap;
-  const nHeadY = baseY + cellH;
-  drawSignalPole(
-    ctx,
-    northboundLaneCenterX,
-    baseY + cellH,
-    nHeadX,
-    nHeadY,
-  );
-  drawLightHead(
-    ctx,
-    nHeadX,
-    nHeadY,
-    light.getStateForDirection('N'),
-    'vertical-flipped',
-  );
+    // drawSignalPole(ctx, anchorX, anchorY, headX, headY);
+    drawLightHead(
+      ctx,
+      headX,
+      headY,
+      light.getStateForDirection(direction),
+      orientation,
+    );
+  }
 
-  // Incoming from west -> moving east (E): south side, level with left edge.
-  const eHeadX = baseX;
-  const eHeadY = cy + rw / 2 + horizontalHeadHalf + signalGap;
-  drawSignalPole(ctx, baseX, eastboundLaneCenterY, eHeadX, eHeadY);
-  drawLightHead(
-    ctx,
-    eHeadX,
-    eHeadY,
-    light.getStateForDirection('E'),
-    'horizontal',
-  );
+  // S approach (from north to south): stop line at north edge, signal on right side (west), vertical head.
+  if (conn.N) {
+    drawApproachSignal(
+      'S',
+      southboundLaneCenterX,
+      cy - rw / 2,
+      -1,
+      0,
+      0,
+      -1,
+      'vertical-flipped',
+    );
+  }
 
-  // Incoming from east -> moving west (W): north side, level with right edge.
-  const wHeadX = baseX + cellW;
-  const wHeadY = cy - rw / 2 - horizontalHeadHalf - signalGap;
-  drawSignalPole(
-    ctx,
-    baseX + cellW,
-    westboundLaneCenterY,
-    wHeadX,
-    wHeadY,
-  );
-  drawLightHead(
-    ctx,
-    wHeadX,
-    wHeadY,
-    light.getStateForDirection('W'),
-    'horizontal-flipped',
-  );
+  // N approach (from south to north): stop line at south edge, signal on right side (east), vertical head.
+  if (conn.S) {
+    drawApproachSignal(
+      'N',
+      northboundLaneCenterX,
+      cy + rw / 2,
+      1,
+      0,
+      0,
+      1,
+      'vertical',
+    );
+  }
+
+  // E approach (from west to east): stop line at west edge, signal on right side (south), horizontal head.
+  if (conn.W) {
+    drawApproachSignal(
+      'E',
+      cx - rw / 2,
+      eastboundLaneCenterY,
+      0,
+      1,
+      -1,
+      0,
+      'horizontal-flipped',
+    );
+  }
+
+  // W approach (from east to west): stop line at east edge, signal on right side (north), horizontal head.
+  if (conn.E) {
+    drawApproachSignal(
+      'W',
+      cx + rw / 2,
+      westboundLaneCenterY,
+      0,
+      -1,
+      1,
+      0,
+      'horizontal',
+    );
+  }
 }
