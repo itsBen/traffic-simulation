@@ -15,42 +15,139 @@
       }
 
       body {
-        width: 100vw;
-        height: 100vh;
+        min-height: 100vh;
+        background: linear-gradient(180deg, #f4f7ef 0%, #e8efdc 100%);
+        font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+        color: #1c2b18;
+      }
+
+      .app-shell {
+        width: min(1200px, 100vw);
+        margin: 0 auto;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        padding: 16px;
+        gap: 12px;
+      }
+
+      .topbar {
+        background: #f7fbe8;
+        border: 2px solid #2f4a21;
+        border-radius: 12px;
+        padding: 10px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        box-shadow: 0 8px 16px rgba(0, 0, 0, 0.12);
+      }
+
+      .topbar h1 {
+        font-size: 20px;
+        letter-spacing: 0.02em;
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .btn {
+        border: 1px solid #1f3b14;
+        background: #2d6322;
+        color: #f1f8ec;
+        padding: 8px 12px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+      }
+
+      .btn:hover {
+        background: #234f1b;
+      }
+
+      .btn.off {
+        background: #7b2f2f;
+      }
+
+      #sim-stage {
+        position: relative;
+        flex: 1;
+        min-height: 500px;
+        border: 2px solid #2f4a21;
+        border-radius: 14px;
         overflow: hidden;
-        background-color: #5d8f36;
-        font-family: Arial, sans-serif;
+        box-shadow: 0 10px 22px rgba(0, 0, 0, 0.16);
+        background: #5d8f36;
       }
 
       #canvas {
         display: block;
+        width: 100%;
+        height: 100%;
         background-color: #5d8f36;
       }
 
       #hud {
         position: absolute;
-        top: 10px;
-        left: 10px;
+        top: 12px;
+        left: 12px;
         color: #fff;
         font-size: 14px;
-        background-color: rgba(0, 0, 0, 0.7);
-        padding: 10px;
-        border-radius: 5px;
+        background-color: rgba(0, 0, 0, 0.66);
+        padding: 10px 12px;
+        border-radius: 8px;
         z-index: 10;
       }
 
       .hud-item {
         margin: 5px 0;
       }
+
+      @media (max-width: 700px) {
+        .topbar {
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 10px;
+        }
+
+        .controls {
+          width: 100%;
+        }
+
+        .btn {
+          width: 100%;
+        }
+
+        #sim-stage {
+          min-height: 420px;
+        }
+      }
     </style>
   </head>
   <body>
-    <canvas id="canvas"></canvas>
-    <div id="hud">
-      <div class="hud-item">Traffic Simulator</div>
-      <div class="hud-item" id="fps">FPS: 0</div>
-      <div class="hud-item" id="car-count">Cars: 0</div>
-    </div>
+    <main class="app-shell">
+      <header class="topbar">
+        <h1>Traffic Simulator</h1>
+        <div class="controls">
+          <button id="toggle-debug" class="btn" type="button">
+            Debug Overlay: ON
+          </button>
+        </div>
+      </header>
+
+      <section id="sim-stage" aria-label="Simulation Stage">
+        <canvas id="canvas"></canvas>
+        <div id="hud">
+          <div class="hud-item">Traffic Simulator</div>
+          <div class="hud-item" id="fps">FPS: 0</div>
+          <div class="hud-item" id="car-count">Cars: 0</div>
+        </div>
+      </section>
+    </main>
 
     <script src="road.js"></script>
     <script src="trafficLight.js"></script>

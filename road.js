@@ -12,7 +12,6 @@ const ROAD_CONFIG = {
   // Visual styles
   roadColor: '#444444',
   laneMarkingColor: '#FFFF00',
-  edgeMarkingColor: '#FFFFFF',
 };
 
 const ROAD_LAYOUT_DEFAULT = `###################
@@ -22,13 +21,11 @@ const ROAD_LAYOUT_DEFAULT = `###################
 ###################`;
 
 const ROAD_MODEL = {
-  rawLines: [],
   cells: [],
   cols: 0,
   rows: 0,
   cellWidth: 0,
   cellHeight: 0,
-  roadCells: new Set(),
   intersections: [],
 };
 
@@ -75,28 +72,14 @@ function parseRoadLayout(text) {
     line.slice(1, maxLen - 1).split(''),
   );
 
-  ROAD_MODEL.rawLines = normalized;
   ROAD_MODEL.cells = cells;
   ROAD_MODEL.rows = cells.length;
   ROAD_MODEL.cols = cells[0] ? cells[0].length : 0;
-  ROAD_MODEL.roadCells = new Set();
   ROAD_MODEL.intersections = [];
-
-  for (let y = 0; y < ROAD_MODEL.rows; y++) {
-    for (let x = 0; x < ROAD_MODEL.cols; x++) {
-      if (isRoadCell(x, y)) {
-        ROAD_MODEL.roadCells.add(cellKey(x, y));
-      }
-    }
-  }
 
   // Compatibility values used in other modules.
   ROAD_CONFIG.gridWidth = Math.max(0, ROAD_MODEL.cols - 1);
   ROAD_CONFIG.gridHeight = Math.max(0, ROAD_MODEL.rows - 1);
-}
-
-function cellKey(x, y) {
-  return `${x},${y}`;
 }
 
 function isRoadCell(x, y) {
@@ -289,29 +272,6 @@ function getAllIntersections() {
 }
 
 /**
- * Get the center screen position of a street segment.
- */
-function getStreetSegmentCenter(
-  fromGridX,
-  fromGridY,
-  toGridX,
-  toGridY,
-) {
-  const from = gridToScreen(fromGridX, fromGridY);
-  const to = gridToScreen(toGridX, toGridY);
-  const midX = (from.x + to.x) / 2 + ROAD_MODEL.cellWidth / 2;
-  const midY = (from.y + to.y) / 2 + ROAD_MODEL.cellHeight / 2;
-
-  let direction = null;
-  if (toGridY < fromGridY) direction = 'N';
-  else if (toGridY > fromGridY) direction = 'S';
-  else if (toGridX > fromGridX) direction = 'E';
-  else if (toGridX < fromGridX) direction = 'W';
-
-  return { x: midX, y: midY, direction };
-}
-
-/**
  * Get valid exits from a cell by adjacency in the road model.
  * Falls back to bounds-based exits for compatibility when cell is not road.
  */
@@ -333,33 +293,4 @@ function getValidExitsFromIntersection(gridX, gridY) {
   if (gridX < ROAD_CONFIG.gridWidth) exits.push('E');
   if (gridX > 0) exits.push('W');
   return exits;
-}
-
-/**
- * Move one grid step in a direction if road adjacency allows.
- */
-function getNextIntersection(gridX, gridY, direction) {
-  const conn = getCellConnections(gridX, gridY);
-  if (!conn[direction]) {
-    return null;
-  }
-
-  let nextX = gridX;
-  let nextY = gridY;
-
-  if (direction === 'N') nextY--;
-  else if (direction === 'S') nextY++;
-  else if (direction === 'E') nextX++;
-  else if (direction === 'W') nextX--;
-
-  if (
-    nextX < 0 ||
-    nextX >= ROAD_MODEL.cols ||
-    nextY < 0 ||
-    nextY >= ROAD_MODEL.rows
-  ) {
-    return null;
-  }
-
-  return { gridX: nextX, gridY: nextY };
 }
