@@ -35,22 +35,102 @@
         background: #f7fbe8;
         border: 2px solid #2f4a21;
         border-radius: 12px;
-        padding: 10px 14px;
+        padding: 12px 16px;
         display: flex;
-        align-items: center;
-        justify-content: space-between;
+        align-items: flex-start;
+        justify-content: flex-start;
         box-shadow: 0 8px 16px rgba(0, 0, 0, 0.12);
       }
 
       .topbar h1 {
-        font-size: 20px;
+        font-size: 24px;
         letter-spacing: 0.02em;
+      }
+
+      .settings-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+
+      .settings-card {
+        background: #f7fbe8;
+        border: 2px solid #2f4a21;
+        border-radius: 12px;
+        padding: 10px 12px;
+        box-shadow: 0 8px 16px rgba(0, 0, 0, 0.12);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .settings-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: #1f3b14;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
       }
 
       .controls {
         display: flex;
         align-items: center;
         gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .event-filters {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        background: rgba(30, 55, 20, 0.1);
+        border: 1px solid rgba(30, 55, 20, 0.25);
+        border-radius: 8px;
+        padding: 6px 8px;
+      }
+
+      .event-filters label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #1f3b14;
+      }
+
+      .event-filters input {
+        accent-color: #2d6322;
+      }
+
+      .sim-settings {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        background: rgba(30, 55, 20, 0.1);
+        border: 1px solid rgba(30, 55, 20, 0.25);
+        border-radius: 8px;
+        padding: 6px 8px;
+      }
+
+      .sim-settings label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #1f3b14;
+      }
+
+      .sim-settings input {
+        width: 74px;
+        border: 1px solid #2f4a21;
+        border-radius: 6px;
+        padding: 3px 4px;
+        font-size: 12px;
+        color: #163010;
+        background: #f7fbe8;
       }
 
       .btn {
@@ -103,18 +183,70 @@
         z-index: 10;
       }
 
+      #event-log {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        width: min(420px, calc(100% - 24px));
+        max-height: 42%;
+        overflow: auto;
+        color: #e9f7e1;
+        font-size: 12px;
+        line-height: 1.35;
+        background: rgba(0, 0, 0, 0.68);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 8px;
+        padding: 8px;
+        z-index: 11;
+      }
+
+      .event-log-header {
+        font-weight: 700;
+        margin-bottom: 6px;
+        color: #bde8aa;
+      }
+
+      .event-log-item {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        padding-top: 4px;
+        margin-top: 4px;
+      }
+
+      .event-log-item:first-of-type {
+        border-top: 0;
+        margin-top: 0;
+        padding-top: 0;
+      }
+
       .hud-item {
         margin: 5px 0;
       }
 
       @media (max-width: 700px) {
         .topbar {
-          flex-direction: column;
-          align-items: flex-start;
-          gap: 10px;
+          padding: 10px 12px;
+        }
+
+        .topbar h1 {
+          font-size: 20px;
+        }
+
+        .settings-grid {
+          grid-template-columns: 1fr;
         }
 
         .controls {
+          width: 100%;
+        }
+
+        .event-filters {
+          width: 100%;
+        }
+
+        .sim-settings {
           width: 100%;
         }
 
@@ -125,6 +257,12 @@
         #sim-stage {
           min-height: 420px;
         }
+
+        #event-log {
+          top: auto;
+          bottom: 12px;
+          max-height: 36%;
+        }
       }
     </style>
   </head>
@@ -132,12 +270,131 @@
     <main class="app-shell">
       <header class="topbar">
         <h1>Traffic Simulator</h1>
-        <div class="controls">
-          <button id="toggle-debug" class="btn" type="button">
-            Debug Overlay: ON
-          </button>
-        </div>
       </header>
+
+      <section
+        class="settings-grid"
+        aria-label="Simulation and Debug Settings"
+      >
+        <div class="settings-card">
+          <div class="settings-title">Simulator Settings</div>
+          <div id="sim-settings" class="sim-settings">
+            <label
+              >Cars
+              <input
+                id="sim-car-count"
+                type="number"
+                min="1"
+                max="60"
+                step="1"
+                value="1"
+            /></label>
+            <label
+              >Min km/h
+              <input
+                id="sim-min-speed"
+                type="number"
+                min="5"
+                max="220"
+                step="1"
+                value="60"
+            /></label>
+            <label
+              >Max km/h
+              <input
+                id="sim-max-speed"
+                type="number"
+                min="10"
+                max="260"
+                step="1"
+                value="110"
+            /></label>
+            <label
+              >Accel
+              <input
+                id="sim-acceleration"
+                type="number"
+                min="10"
+                max="600"
+                step="5"
+                value="140"
+            /></label>
+            <label
+              >Brake
+              <input
+                id="sim-braking"
+                type="number"
+                min="10"
+                max="800"
+                step="5"
+                value="220"
+            /></label>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-title">Debug Settings</div>
+          <div class="controls">
+            <button id="toggle-debug" class="btn" type="button">
+              Debug Overlay: ON
+            </button>
+            <button id="toggle-event-log" class="btn" type="button">
+              Live Log: ON
+            </button>
+            <div id="event-filters" class="event-filters">
+              <label
+                ><input
+                  type="checkbox"
+                  data-event-filter="car"
+                  checked
+                />Cars</label
+              >
+              <label
+                ><input
+                  type="checkbox"
+                  data-event-filter="trafficLight"
+                  checked
+                />Lights</label
+              >
+              <label
+                ><input
+                  type="checkbox"
+                  data-event-filter="junction"
+                  checked
+                />Junctions</label
+              >
+              <label
+                ><input
+                  type="checkbox"
+                  data-event-filter="accelerate"
+                  checked
+                />Accelerate</label
+              >
+              <label
+                ><input
+                  type="checkbox"
+                  data-event-filter="brake"
+                  checked
+                />Brake</label
+              >
+              <label
+                ><input
+                  type="checkbox"
+                  data-event-filter="stop"
+                  checked
+                />Stop</label
+              >
+              <label
+                ><input
+                  type="checkbox"
+                  data-event-filter="turn"
+                  checked
+                />Turn</label
+              >
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section id="sim-stage" aria-label="Simulation Stage">
         <canvas id="canvas"></canvas>
@@ -145,6 +402,10 @@
           <div class="hud-item">Traffic Simulator</div>
           <div class="hud-item" id="fps">FPS: 0</div>
           <div class="hud-item" id="car-count">Cars: 0</div>
+        </div>
+        <div id="event-log" aria-live="polite">
+          <div class="event-log-header">Live Events</div>
+          <div id="event-log-items"></div>
         </div>
       </section>
     </main>

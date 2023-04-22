@@ -6,12 +6,29 @@ const SIMULATION_CONFIG = {
   braking: 220,
 };
 
+const EVENT_CONFIG = {
+  maxStoredEvents: 400,
+  overlayLifetimeMs: 8000,
+};
+
 class Simulation {
   constructor() {
     this.cars = [];
     this.spawnPoints = [];
     this.turnDebugOverlayEnabled = true;
     this.turnDebugEvents = [];
+    this.nextCarId = 1;
+    this.nextEventId = 1;
+    this.eventLog = [];
+    this.eventFilters = {
+      car: true,
+      trafficLight: true,
+      junction: true,
+      accelerate: true,
+      brake: true,
+      stop: true,
+      turn: true,
+    };
     this.rebuildSpawnPoints();
     this.spawnCars(SIMULATION_CONFIG.carCount);
   }
@@ -90,6 +107,79 @@ class Simulation {
     this.spawnCars(SIMULATION_CONFIG.carCount);
   }
 
+  getConfig() {
+    return {
+      carCount: SIMULATION_CONFIG.carCount,
+      minSpeed: SIMULATION_CONFIG.minSpeed,
+      maxSpeed: SIMULATION_CONFIG.maxSpeed,
+      acceleration: SIMULATION_CONFIG.acceleration,
+      braking: SIMULATION_CONFIG.braking,
+    };
+  }
+
+  setConfig(partialConfig) {
+    if (!partialConfig || typeof partialConfig !== 'object') {
+      return this.getConfig();
+    }
+
+    if (Number.isFinite(partialConfig.carCount)) {
+      this.setCarCount(partialConfig.carCount);
+    }
+
+    const hasMin = Number.isFinite(partialConfig.minSpeed);
+    const hasMax = Number.isFinite(partialConfig.maxSpeed);
+
+    let nextMin = hasMin
+      ? Number(partialConfig.minSpeed)
+      : SIMULATION_CONFIG.minSpeed;
+    let nextMax = hasMax
+      ? Number(partialConfig.maxSpeed)
+      : SIMULATION_CONFIG.maxSpeed;
+
+    nextMin = Math.max(5, nextMin);
+    nextMax = Math.max(5, nextMax);
+    if (nextMin > nextMax) {
+      const temp = nextMin;
+      nextMin = nextMax;
+      nextMax = temp;
+    }
+
+    SIMULATION_CONFIG.minSpeed = nextMin;
+    SIMULATION_CONFIG.maxSpeed = nextMax;
+
+    if (Number.isFinite(partialConfig.acceleration)) {
+      SIMULATION_CONFIG.acceleration = Math.max(
+        10,
+        Number(partialConfig.acceleration),
+      );
+    }
+    if (Number.isFinite(partialConfig.braking)) {
+      SIMULATION_CONFIG.braking = Math.max(
+        10,
+        Number(partialConfig.braking),
+      );
+    }
+
+    for (const car of this.cars) {
+      if (
+        car.cruiseSpeed < SIMULATION_CONFIG.minSpeed ||
+        car.cruiseSpeed > SIMULATION_CONFIG.maxSpeed
+      ) {
+        car.cruiseSpeed =
+          SIMULATION_CONFIG.minSpeed +
+          Math.random() *
+            (SIMULATION_CONFIG.maxSpeed - SIMULATION_CONFIG.minSpeed);
+      }
+
+      car.speed = Math.max(
+        0,
+        Math.min(car.speed, SIMULATION_CONFIG.maxSpeed),
+      );
+    }
+
+    return this.getConfig();
+  }
+
   createCarFromRandomSpawn() {
     const spawn =
       this.spawnPoints[
@@ -105,6 +195,7 @@ class Simulation {
     if (spawn.direction === 'N') y -= Math.random() * jitter;
 
     return {
+      id: `car-${this.nextCarId++}`,
       x,
       y,
       direction: spawn.direction,
@@ -123,6 +214,8 @@ class Simulation {
       pendingTurnDirection: null,
       pendingTurnFrom: null,
       postTurnAlign: null,
+      lastMotionEventType: null,
+      lastMotionEventAt: 0,
       debugSignalState: null,
       debugSignalAdvice: '',
     };
@@ -142,6 +235,7 @@ class Simulation {
 
     if (this.turnDebugOverlayEnabled) {
       this.pruneTurnDebugEvents();
+      this.pruneEventLog();
     }
   }
 
@@ -157,6 +251,7 @@ class Simulation {
       signal &&
       signal.state !== 'green' &&
       signal.distanceToStopLine <= signal.brakeDistance;
+    const previousSpeed = car.speed;
 
     if (signal) {
       car.debugSignalState = signal.state;
@@ -192,6 +287,47 @@ class Simulation {
         car.cruiseSpeed,
         car.speed + SIMULATION_CONFIG.acceleration * deltaTime,
       );
+    }
+
+    const now = performance.now();
+    let motionEventType = null;
+    if (
+      shouldStopForSignal &&
+      signal &&
+      signal.distanceToStopLine <= 0
+    ) {
+      motionEventType = 'CAR_STOP';
+    } else if (car.speed < previousSpeed - 0.5) {
+      motionEventType = 'CAR_BRAKE';
+    } else if (car.speed > previousSpeed + 0.5) {
+      motionEventType = 'CAR_ACCELERATE';
+    }
+
+    if (
+      motionEventType &&
+      (motionEventType !== car.lastMotionEventType ||
+        now - car.lastMotionEventAt > 350)
+    ) {
+      this.emitEvent({
+        entityType: 'car',
+        entityId: car.id,
+        eventType: motionEventType,
+        x: car.x,
+        y: car.y,
+        meta: {
+          direction: car.direction,
+          speed: car.speed,
+          signalState: signal ? signal.state : null,
+        },
+        message:
+          motionEventType === 'CAR_STOP'
+            ? `${car.id} stopped for ${signal ? signal.state : 'signal'}`
+            : motionEventType === 'CAR_BRAKE'
+              ? `${car.id} braking`
+              : `${car.id} accelerating`,
+      });
+      car.lastMotionEventType = motionEventType;
+      car.lastMotionEventAt = now;
     }
 
     let distance = car.speed * deltaTime;
@@ -352,6 +488,15 @@ class Simulation {
         const [jx, jy] = car.lastIntersectionKey
           .split(',')
           .map(Number);
+        this.emitEvent({
+          entityType: 'junction',
+          entityId: `junction-${jx}-${jy}`,
+          eventType: 'JUNCTION_EXIT',
+          x: jx * ROAD_MODEL.cellWidth + ROAD_MODEL.cellWidth / 2,
+          y: jy * ROAD_MODEL.cellHeight + ROAD_MODEL.cellHeight / 2,
+          meta: { carId: car.id, direction: car.direction },
+          message: `${car.id} exited junction ${jx},${jy}`,
+        });
         car.postTurnAlign = {
           gridX: jx,
           gridY: jy,
@@ -369,6 +514,19 @@ class Simulation {
     const key = `${intersection.gridX},${intersection.gridY}`;
 
     if (car.lastIntersectionKey !== key) {
+      this.emitEvent({
+        entityType: 'junction',
+        entityId: `junction-${intersection.gridX}-${intersection.gridY}`,
+        eventType: 'JUNCTION_ENTER',
+        x:
+          intersection.gridX * ROAD_MODEL.cellWidth +
+          ROAD_MODEL.cellWidth / 2,
+        y:
+          intersection.gridY * ROAD_MODEL.cellHeight +
+          ROAD_MODEL.cellHeight / 2,
+        meta: { carId: car.id, direction: car.direction },
+        message: `${car.id} entered junction ${intersection.gridX},${intersection.gridY}`,
+      });
       car.pendingTurnDirection = this.pickDirectionAtIntersection(
         intersection.gridX,
         intersection.gridY,
@@ -438,6 +596,22 @@ class Simulation {
       laneErrorPx,
       createdAt: performance.now(),
     });
+
+    this.emitEvent({
+      entityType: 'car',
+      entityId: car.id,
+      eventType: 'CAR_TURN',
+      x: car.x,
+      y: car.y,
+      meta: {
+        fromDirection,
+        toDirection,
+        turnType: this.getTurnType(fromDirection, toDirection),
+        gridX,
+        gridY,
+      },
+      message: `${car.id} turn ${fromDirection}->${toDirection} at ${gridX},${gridY}`,
+    });
   }
 
   getLaneCenterError(x, y, gridX, gridY, direction) {
@@ -466,6 +640,92 @@ class Simulation {
     this.turnDebugEvents = this.turnDebugEvents.filter(
       (e) => now - e.createdAt <= 8000,
     );
+  }
+
+  pruneEventLog() {
+    const now = performance.now();
+    this.eventLog = this.eventLog.filter(
+      (event) =>
+        now - event.createdAt <= EVENT_CONFIG.overlayLifetimeMs,
+    );
+  }
+
+  emitEvent({
+    entityType,
+    entityId,
+    eventType,
+    x,
+    y,
+    meta = {},
+    message = '',
+  }) {
+    const event = {
+      id: `evt-${this.nextEventId++}`,
+      entityType,
+      entityId,
+      eventType,
+      x,
+      y,
+      meta,
+      message,
+      createdAt: performance.now(),
+    };
+    this.eventLog.push(event);
+    if (this.eventLog.length > EVENT_CONFIG.maxStoredEvents) {
+      this.eventLog.splice(
+        0,
+        this.eventLog.length - EVENT_CONFIG.maxStoredEvents,
+      );
+    }
+  }
+
+  emitExternalEvent(event) {
+    this.emitEvent(event);
+  }
+
+  setEventFilterEnabled(filterKey, enabled) {
+    if (
+      Object.prototype.hasOwnProperty.call(
+        this.eventFilters,
+        filterKey,
+      )
+    ) {
+      this.eventFilters[filterKey] = Boolean(enabled);
+    }
+  }
+
+  getLiveLogEvents(limit = 24) {
+    const filtered = this.eventLog.filter((event) =>
+      this.shouldShowEvent(event),
+    );
+    return filtered.slice(-limit).reverse();
+  }
+
+  shouldShowEvent(event) {
+    if (!this.eventFilters[event.entityType]) return false;
+
+    if (
+      event.eventType === 'CAR_ACCELERATE' &&
+      !this.eventFilters.accelerate
+    )
+      return false;
+    if (event.eventType === 'CAR_BRAKE' && !this.eventFilters.brake)
+      return false;
+    if (event.eventType === 'CAR_STOP' && !this.eventFilters.stop)
+      return false;
+    if (event.eventType === 'CAR_TURN' && !this.eventFilters.turn)
+      return false;
+
+    return true;
+  }
+
+  getEventColor(event) {
+    if (event.entityType === 'trafficLight') return '#ffd54f';
+    if (event.entityType === 'junction') return '#80deea';
+    if (event.eventType === 'CAR_STOP') return '#ff5252';
+    if (event.eventType === 'CAR_BRAKE') return '#ffab40';
+    if (event.eventType === 'CAR_TURN') return '#7c4dff';
+    return '#00e676';
   }
 
   hasReachedTurnPoint(car, intersection) {
@@ -640,23 +900,28 @@ class Simulation {
 
     ctx.font = '12px monospace';
 
-    for (const event of this.turnDebugEvents) {
-      const hasIssue = Math.abs(event.laneErrorPx) > 2;
-      const color = hasIssue ? '#FF5252' : '#00E676';
+    const now = performance.now();
+    for (const event of this.eventLog) {
+      if (now - event.createdAt > EVENT_CONFIG.overlayLifetimeMs) {
+        continue;
+      }
+      if (!this.shouldShowEvent(event)) {
+        continue;
+      }
+
+      const color = this.getEventColor(event);
+      const px = typeof event.x === 'number' ? event.x : 12;
+      const py = typeof event.y === 'number' ? event.y : 24;
 
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(event.x, event.y, 8, 0, Math.PI * 2);
+      ctx.arc(px, py, 7, 0, Math.PI * 2);
       ctx.stroke();
 
-      const from = this.getOppositeDirection(event.fromDirection);
-      const label = `from:${from} to:${event.toDirection} ${event.turnType} err:${event.laneErrorPx.toFixed(1)}`;
-      const tx = Math.max(
-        8,
-        Math.min(event.x + 10, CANVAS.width - 220),
-      );
-      const ty = Math.max(18, event.y - 10);
+      const label = `${event.id} ${event.eventType}`;
+      const tx = Math.max(8, Math.min(px + 10, CANVAS.width - 230));
+      const ty = Math.max(18, py - 10);
 
       ctx.fillStyle = 'rgba(0,0,0,0.75)';
       ctx.fillRect(

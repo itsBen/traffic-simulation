@@ -157,6 +157,8 @@ class TrafficLightManager {
     for (const intersection of this.intersections) {
       const key = `${intersection.gridX},${intersection.gridY}`;
       this.lights[key] = new TrafficLight();
+      this.lights[key].id =
+        `light-${intersection.gridX}-${intersection.gridY}`;
     }
   }
 
@@ -164,9 +166,36 @@ class TrafficLightManager {
    * Update all traffic lights
    * @param {number} deltaTime - Time elapsed in seconds
    */
-  update(deltaTime) {
+  update(deltaTime, emitEvent) {
     for (const key in this.lights) {
-      this.lights[key].update(deltaTime);
+      const light = this.lights[key];
+      const previousState = light.state;
+      const previousPhase = light.phase;
+      light.update(deltaTime);
+
+      if (
+        emitEvent &&
+        (light.state !== previousState ||
+          light.phase !== previousPhase)
+      ) {
+        const [gridX, gridY] = key.split(',').map(Number);
+        emitEvent({
+          entityType: 'trafficLight',
+          entityId: light.id || `light-${gridX}-${gridY}`,
+          eventType: 'LIGHT_STATE_CHANGE',
+          x: gridX * ROAD_MODEL.cellWidth + ROAD_MODEL.cellWidth / 2,
+          y:
+            gridY * ROAD_MODEL.cellHeight + ROAD_MODEL.cellHeight / 2,
+          meta: {
+            gridX,
+            gridY,
+            previousState,
+            newState: light.state,
+            phase: light.phase,
+          },
+          message: `Light ${gridX},${gridY} ${previousState}->${light.state} (${light.phase})`,
+        });
+      }
     }
   }
 
