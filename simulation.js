@@ -247,10 +247,16 @@ class Simulation {
       car,
       trafficLightManager,
     );
+    const lead = this.getLeadCarInLane(car);
+    const desiredFollowGap = Math.max(
+      car.length * 1.1,
+      ROAD_CONFIG.roadWidth * 0.12 + car.speed * 0.35,
+    );
     const shouldStopForSignal =
       signal &&
       signal.state !== 'green' &&
       signal.distanceToStopLine <= signal.brakeDistance;
+    const shouldStopForCar = lead && lead.gap <= desiredFollowGap;
     const previousSpeed = car.speed;
 
     if (signal) {
@@ -262,29 +268,42 @@ class Simulation {
       car.debugSignalAdvice = '';
     }
 
-    if (shouldStopForSignal) {
+    let targetSpeedLimit = car.cruiseSpeed;
+
+    if (shouldStopForSignal && signal) {
       if (signal.distanceToStopLine <= 0) {
-        car.speed = 0;
+        targetSpeedLimit = 0;
       } else {
-        const targetSpeed = Math.sqrt(
+        const signalTarget = Math.sqrt(
           2 * SIMULATION_CONFIG.braking * signal.distanceToStopLine,
         );
-        if (car.speed > targetSpeed) {
-          car.speed = Math.max(
-            targetSpeed,
-            car.speed - SIMULATION_CONFIG.braking * deltaTime,
-          );
-        } else {
-          car.speed = Math.min(
-            targetSpeed,
-            car.speed +
-              SIMULATION_CONFIG.acceleration * deltaTime * 0.5,
-          );
-        }
+        targetSpeedLimit = Math.min(targetSpeedLimit, signalTarget);
       }
+    }
+
+    if (lead) {
+      if (lead.gap <= 0) {
+        targetSpeedLimit = 0;
+      } else {
+        const followClearance = Math.max(
+          0,
+          lead.gap - desiredFollowGap,
+        );
+        const followTarget = Math.sqrt(
+          2 * SIMULATION_CONFIG.braking * followClearance,
+        );
+        targetSpeedLimit = Math.min(targetSpeedLimit, followTarget);
+      }
+    }
+
+    if (car.speed > targetSpeedLimit) {
+      car.speed = Math.max(
+        targetSpeedLimit,
+        car.speed - SIMULATION_CONFIG.braking * deltaTime,
+      );
     } else {
       car.speed = Math.min(
-        car.cruiseSpeed,
+        targetSpeedLimit,
         car.speed + SIMULATION_CONFIG.acceleration * deltaTime,
       );
     }
@@ -292,9 +311,10 @@ class Simulation {
     const now = performance.now();
     let motionEventType = null;
     if (
-      shouldStopForSignal &&
-      signal &&
-      signal.distanceToStopLine <= 0
+      (shouldStopForSignal &&
+        signal &&
+        signal.distanceToStopLine <= 0) ||
+      (shouldStopForCar && lead && lead.gap <= 0.5)
     ) {
       motionEventType = 'CAR_STOP';
     } else if (car.speed < previousSpeed - 0.5) {
@@ -321,7 +341,9 @@ class Simulation {
         },
         message:
           motionEventType === 'CAR_STOP'
-            ? `${car.id} stopped for ${signal ? signal.state : 'signal'}`
+            ? shouldStopForCar && lead
+              ? `${car.id} stopped behind ${lead.car.id}`
+              : `${car.id} stopped for ${signal ? signal.state : 'signal'}`
             : motionEventType === 'CAR_BRAKE'
               ? `${car.id} braking`
               : `${car.id} accelerating`,
@@ -341,6 +363,11 @@ class Simulation {
       distance = Math.min(distance, signal.distanceToStopLine);
     }
 
+    if (lead && lead.gap > 0) {
+      const hardGap = Math.max(1.5, car.length * 0.12);
+      distance = Math.min(distance, Math.max(0, lead.gap - hardGap));
+    }
+
     if (car.direction === 'E') car.x += distance;
     else if (car.direction === 'W') car.x -= distance;
     else if (car.direction === 'S') car.y += distance;
@@ -351,6 +378,46 @@ class Simulation {
     }
 
     this.handleIntersectionTurn(car, deltaTime);
+  }
+
+  getLeadCarInLane(car) {
+    const laneTolerance = ROAD_CONFIG.roadWidth * 0.22;
+    let nearest = null;
+    let nearestGap = Infinity;
+
+    for (const other of this.cars) {
+      if (other === car) continue;
+      if (other.direction !== car.direction) continue;
+
+      let along = 0;
+      let lateral = 0;
+
+      if (car.direction === 'E') {
+        along = other.x - car.x;
+        lateral = Math.abs(other.y - car.y);
+      } else if (car.direction === 'W') {
+        along = car.x - other.x;
+        lateral = Math.abs(other.y - car.y);
+      } else if (car.direction === 'S') {
+        along = other.y - car.y;
+        lateral = Math.abs(other.x - car.x);
+      } else {
+        along = car.y - other.y;
+        lateral = Math.abs(other.x - car.x);
+      }
+
+      if (along <= 0) continue;
+      if (lateral > laneTolerance) continue;
+
+      const gap = along - (car.length * 0.5 + other.length * 0.5);
+      if (gap < nearestGap) {
+        nearestGap = gap;
+        nearest = other;
+      }
+    }
+
+    if (!nearest) return null;
+    return { car: nearest, gap: nearestGap };
   }
 
   getApproachingSignal(car, trafficLightManager) {
