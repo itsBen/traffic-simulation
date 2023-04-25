@@ -222,9 +222,8 @@ class Simulation {
   }
 
   update(deltaTime, trafficLightManager) {
-    const width = (ROAD_CONFIG.gridWidth + 1) * ROAD_MODEL.cellWidth;
-    const height =
-      (ROAD_CONFIG.gridHeight + 1) * ROAD_MODEL.cellHeight;
+    const width = ROAD_MODEL.cols * ROAD_MODEL.cellWidth;
+    const height = ROAD_MODEL.rows * ROAD_MODEL.cellHeight;
 
     for (const car of this.cars) {
       this.updateCarMotion(car, deltaTime, trafficLightManager);
@@ -248,10 +247,7 @@ class Simulation {
       trafficLightManager,
     );
     const lead = this.getLeadCarInLane(car);
-    const desiredFollowGap = Math.max(
-      car.length * 1.1,
-      ROAD_CONFIG.roadWidth * 0.12 + car.speed * 0.35,
-    );
+    const desiredFollowGap = this.getDesiredFollowGap(car);
     const shouldStopForSignal =
       signal &&
       signal.state !== 'green' &&
@@ -259,69 +255,31 @@ class Simulation {
     const shouldStopForCar = lead && lead.gap <= desiredFollowGap;
     const previousSpeed = car.speed;
 
-    if (signal) {
-      car.debugSignalState = signal.state;
-      car.debugSignalAdvice =
-        signal.state === 'green' ? 'I can drive' : 'I should stop';
-    } else {
-      car.debugSignalState = null;
-      car.debugSignalAdvice = '';
-    }
+    this.updateSignalDebugState(car, signal);
 
-    let targetSpeedLimit = car.cruiseSpeed;
+    const targetSpeedLimit = this.getTargetSpeedLimit(
+      car,
+      signal,
+      lead,
+      shouldStopForSignal,
+      desiredFollowGap,
+    );
 
-    if (shouldStopForSignal && signal) {
-      if (signal.distanceToStopLine <= 0) {
-        targetSpeedLimit = 0;
-      } else {
-        const signalTarget = Math.sqrt(
-          2 * SIMULATION_CONFIG.braking * signal.distanceToStopLine,
-        );
-        targetSpeedLimit = Math.min(targetSpeedLimit, signalTarget);
-      }
-    }
-
-    if (lead) {
-      if (lead.gap <= 0) {
-        targetSpeedLimit = 0;
-      } else {
-        const followClearance = Math.max(
-          0,
-          lead.gap - desiredFollowGap,
-        );
-        const followTarget = Math.sqrt(
-          2 * SIMULATION_CONFIG.braking * followClearance,
-        );
-        targetSpeedLimit = Math.min(targetSpeedLimit, followTarget);
-      }
-    }
-
-    if (car.speed > targetSpeedLimit) {
-      car.speed = Math.max(
-        targetSpeedLimit,
-        car.speed - SIMULATION_CONFIG.braking * deltaTime,
-      );
-    } else {
-      car.speed = Math.min(
-        targetSpeedLimit,
-        car.speed + SIMULATION_CONFIG.acceleration * deltaTime,
-      );
-    }
+    car.speed = this.approachTargetSpeed(
+      car.speed,
+      targetSpeedLimit,
+      deltaTime,
+    );
 
     const now = performance.now();
-    let motionEventType = null;
-    if (
-      (shouldStopForSignal &&
-        signal &&
-        signal.distanceToStopLine <= 0) ||
-      (shouldStopForCar && lead && lead.gap <= 0.5)
-    ) {
-      motionEventType = 'CAR_STOP';
-    } else if (car.speed < previousSpeed - 0.5) {
-      motionEventType = 'CAR_BRAKE';
-    } else if (car.speed > previousSpeed + 0.5) {
-      motionEventType = 'CAR_ACCELERATE';
-    }
+    const motionEventType = this.getMotionEventType(
+      car,
+      previousSpeed,
+      shouldStopForSignal,
+      signal,
+      shouldStopForCar,
+      lead,
+    );
 
     if (
       motionEventType &&
@@ -378,6 +336,99 @@ class Simulation {
     }
 
     this.handleIntersectionTurn(car, deltaTime);
+  }
+
+  // Keep a small dynamic buffer so following cars react sooner at higher speeds.
+  getDesiredFollowGap(car) {
+    return Math.max(
+      car.length * 1.1,
+      ROAD_CONFIG.roadWidth * 0.12 + car.speed * 0.35,
+    );
+  }
+
+  updateSignalDebugState(car, signal) {
+    if (!signal) {
+      car.debugSignalState = null;
+      car.debugSignalAdvice = '';
+      return;
+    }
+
+    car.debugSignalState = signal.state;
+    car.debugSignalAdvice =
+      signal.state === 'green' ? 'I can drive' : 'I should stop';
+  }
+
+  getTargetSpeedLimit(
+    car,
+    signal,
+    lead,
+    shouldStopForSignal,
+    desiredFollowGap,
+  ) {
+    let targetSpeedLimit = car.cruiseSpeed;
+
+    if (shouldStopForSignal && signal) {
+      if (signal.distanceToStopLine <= 0) {
+        targetSpeedLimit = 0;
+      } else {
+        const signalTarget = Math.sqrt(
+          2 * SIMULATION_CONFIG.braking * signal.distanceToStopLine,
+        );
+        targetSpeedLimit = Math.min(targetSpeedLimit, signalTarget);
+      }
+    }
+
+    if (lead) {
+      if (lead.gap <= 0) {
+        targetSpeedLimit = 0;
+      } else {
+        const followClearance = Math.max(
+          0,
+          lead.gap - desiredFollowGap,
+        );
+        const followTarget = Math.sqrt(
+          2 * SIMULATION_CONFIG.braking * followClearance,
+        );
+        targetSpeedLimit = Math.min(targetSpeedLimit, followTarget);
+      }
+    }
+
+    return targetSpeedLimit;
+  }
+
+  approachTargetSpeed(currentSpeed, targetSpeed, deltaTime) {
+    if (currentSpeed > targetSpeed) {
+      return Math.max(
+        targetSpeed,
+        currentSpeed - SIMULATION_CONFIG.braking * deltaTime,
+      );
+    }
+
+    return Math.min(
+      targetSpeed,
+      currentSpeed + SIMULATION_CONFIG.acceleration * deltaTime,
+    );
+  }
+
+  getMotionEventType(
+    car,
+    previousSpeed,
+    shouldStopForSignal,
+    signal,
+    shouldStopForCar,
+    lead,
+  ) {
+    if (
+      (shouldStopForSignal &&
+        signal &&
+        signal.distanceToStopLine <= 0) ||
+      (shouldStopForCar && lead && lead.gap <= 0.5)
+    ) {
+      return 'CAR_STOP';
+    }
+    if (car.speed < previousSpeed - 0.5) return 'CAR_BRAKE';
+    if (car.speed > previousSpeed + 0.5) return 'CAR_ACCELERATE';
+    return null;
   }
 
   getLeadCarInLane(car) {
@@ -647,6 +698,7 @@ class Simulation {
     fromDirection,
     toDirection,
   ) {
+    const turnType = this.getTurnType(fromDirection, toDirection);
     const laneErrorPx = this.getLaneCenterError(
       car.x,
       car.y,
@@ -659,7 +711,7 @@ class Simulation {
       y: car.y,
       fromDirection,
       toDirection,
-      turnType: this.getTurnType(fromDirection, toDirection),
+      turnType,
       laneErrorPx,
       createdAt: performance.now(),
     });
@@ -673,7 +725,7 @@ class Simulation {
       meta: {
         fromDirection,
         toDirection,
-        turnType: this.getTurnType(fromDirection, toDirection),
+        turnType,
         gridX,
         gridY,
       },
@@ -705,7 +757,7 @@ class Simulation {
   pruneTurnDebugEvents() {
     const now = performance.now();
     this.turnDebugEvents = this.turnDebugEvents.filter(
-      (e) => now - e.createdAt <= 8000,
+      (e) => now - e.createdAt <= EVENT_CONFIG.overlayLifetimeMs,
     );
   }
 
@@ -818,20 +870,6 @@ class Simulation {
     const candidates = exits.filter((dir) => dir !== opposite);
     const pool = candidates.length > 0 ? candidates : exits;
     return pool[Math.floor(Math.random() * pool.length)];
-  }
-
-  snapCarToLaneAtIntersection(car, gridX, gridY, direction) {
-    const ix =
-      gridX * ROAD_MODEL.cellWidth + ROAD_MODEL.cellWidth / 2;
-    const iy =
-      gridY * ROAD_MODEL.cellHeight + ROAD_MODEL.cellHeight / 2;
-    if (direction === 'E') car.y = iy + ROAD_CONFIG.roadWidth * 0.25;
-    else if (direction === 'W')
-      car.y = iy - ROAD_CONFIG.roadWidth * 0.25;
-    else if (direction === 'S')
-      car.x = ix - ROAD_CONFIG.roadWidth * 0.25;
-    else if (direction === 'N')
-      car.x = ix + ROAD_CONFIG.roadWidth * 0.25;
   }
 
   shiftCarTowardLaneAtIntersection(
