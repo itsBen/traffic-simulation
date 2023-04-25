@@ -18,17 +18,7 @@ class Simulation {
     this.turnDebugOverlayEnabled = true;
     this.turnDebugEvents = [];
     this.nextCarId = 1;
-    this.nextEventId = 1;
-    this.eventLog = [];
-    this.eventFilters = {
-      car: true,
-      trafficLight: true,
-      junction: true,
-      accelerate: true,
-      brake: true,
-      stop: true,
-      turn: true,
-    };
+    this.events = new SimulationEventProcessor(EVENT_CONFIG);
     this.rebuildSpawnPoints();
     this.spawnCars(SIMULATION_CONFIG.carCount);
   }
@@ -762,11 +752,7 @@ class Simulation {
   }
 
   pruneEventLog() {
-    const now = performance.now();
-    this.eventLog = this.eventLog.filter(
-      (event) =>
-        now - event.createdAt <= EVENT_CONFIG.overlayLifetimeMs,
-    );
+    this.events.pruneEventLog();
   }
 
   emitEvent({
@@ -778,8 +764,7 @@ class Simulation {
     meta = {},
     message = '',
   }) {
-    const event = {
-      id: `evt-${this.nextEventId++}`,
+    this.events.emitEvent({
       entityType,
       entityId,
       eventType,
@@ -787,64 +772,27 @@ class Simulation {
       y,
       meta,
       message,
-      createdAt: performance.now(),
-    };
-    this.eventLog.push(event);
-    if (this.eventLog.length > EVENT_CONFIG.maxStoredEvents) {
-      this.eventLog.splice(
-        0,
-        this.eventLog.length - EVENT_CONFIG.maxStoredEvents,
-      );
-    }
+    });
   }
 
   emitExternalEvent(event) {
-    this.emitEvent(event);
+    this.events.emitExternalEvent(event);
   }
 
   setEventFilterEnabled(filterKey, enabled) {
-    if (
-      Object.prototype.hasOwnProperty.call(
-        this.eventFilters,
-        filterKey,
-      )
-    ) {
-      this.eventFilters[filterKey] = Boolean(enabled);
-    }
+    this.events.setEventFilterEnabled(filterKey, enabled);
   }
 
   getLiveLogEvents(limit = 24) {
-    const filtered = this.eventLog.filter((event) =>
-      this.shouldShowEvent(event),
-    );
-    return filtered.slice(-limit).reverse();
+    return this.events.getLiveLogEvents(limit);
   }
 
   shouldShowEvent(event) {
-    if (!this.eventFilters[event.entityType]) return false;
-
-    if (
-      event.eventType === 'CAR_ACCELERATE' &&
-      !this.eventFilters.accelerate
-    )
-      return false;
-    if (event.eventType === 'CAR_BRAKE' && !this.eventFilters.brake)
-      return false;
-    if (event.eventType === 'CAR_STOP' && !this.eventFilters.stop)
-      return false;
-    if (event.eventType === 'CAR_TURN' && !this.eventFilters.turn)
-      return false;
-
-    return true;
+    return this.events.shouldShowEvent(event);
   }
 
   getEventColor(event) {
-    if (event.entityType === 'trafficLight') return '#ffd54f';
-    if (event.entityType === 'junction') return '#80deea';
-    if (event.eventType === 'CAR_STOP') return '#ff5252';
-    if (event.eventType === 'CAR_BRAKE') return '#ffab40';
-    if (event.eventType === 'CAR_TURN') return '#7c4dff';
-    return '#00e676';
+    return this.events.getEventColor(event);
   }
 
   hasReachedTurnPoint(car, intersection) {
@@ -1005,15 +953,7 @@ class Simulation {
 
     ctx.font = '12px monospace';
 
-    const now = performance.now();
-    for (const event of this.eventLog) {
-      if (now - event.createdAt > EVENT_CONFIG.overlayLifetimeMs) {
-        continue;
-      }
-      if (!this.shouldShowEvent(event)) {
-        continue;
-      }
-
+    for (const event of this.events.getOverlayEvents()) {
       const color = this.getEventColor(event);
       const px = typeof event.x === 'number' ? event.x : 12;
       const py = typeof event.y === 'number' ? event.y : 24;
